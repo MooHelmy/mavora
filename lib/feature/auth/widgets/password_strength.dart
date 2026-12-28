@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../auth_style.dart';
+import '../../../core/auth_style.dart';
 
 /// 0 = empty, 1 = weak, 2 = medium, 3 = good, 4 = strong
 int passwordStrength(String p) {
@@ -50,7 +50,10 @@ class PasswordStrengthMeter extends StatelessWidget {
                 Text(
                   _levels[i].$2,
                   style: level == _levels[i].$1
-                      ? Au.mutedText(13.5, weight: FontWeight.w500).copyWith(color: _levels[i].$3)
+                      ? Au.mutedText(
+                          13.5,
+                          weight: FontWeight.w500,
+                        ).copyWith(color: _levels[i].$3)
                       : Au.mutedText(13.5, weight: FontWeight.w500),
                 ),
               ],

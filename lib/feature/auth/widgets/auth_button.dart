@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../auth_style.dart';
+import '../../../core/auth_style.dart';
 
 /// Main light-blue gradient button.
 class AuthButton extends StatelessWidget {
@@ -53,7 +53,12 @@ class AuthButton extends StatelessWidget {
 
 /// "ليس لديك حساب؟ إنشاء حساب" / "لديك حساب بالفعل؟ تسجيل الدخول"
 class AuthSwitchRow extends StatelessWidget {
-  const AuthSwitchRow({super.key, required this.text, required this.action, required this.onTap});
+  const AuthSwitchRow({
+    super.key,
+    required this.text,
+    required this.action,
+    required this.onTap,
+  });
 
   final String text;
   final String action;
@@ -71,7 +76,10 @@ class AuthSwitchRow extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(action, style: Au.linkText(17, weight: FontWeight.w700)),
+            child: Text(
+              action,
+              style: Au.linkText(17, weight: FontWeight.w700),
+            ),
           ),
         ),
       ],

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/auth_style.dart';
 import '../settings/settings_kit.dart' show showLegalSheet;
-import 'auth_style.dart';
 import 'widgets/auth_button.dart';
 import 'widgets/auth_scaffold.dart';
 import 'widgets/auth_text_field.dart';

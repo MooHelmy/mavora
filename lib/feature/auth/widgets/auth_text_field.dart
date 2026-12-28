@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../auth_style.dart';
+import '../../../core/auth_style.dart';
 
 /// Rounded input from the design (dark or light).
 ///
@@ -58,10 +58,10 @@ class _AuthTextFieldState extends State<AuthTextField> {
       );
 
   Widget _slot(Widget child) => SizedBox(
-        width: _slotWidth,
-        height: _slotHeight,
-        child: Center(child: child),
-      );
+    width: _slotWidth,
+    height: _slotHeight,
+    child: Center(child: child),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +79,9 @@ class _AuthTextFieldState extends State<AuthTextField> {
         onTap: () => setState(() => _obscure = !_obscure),
         child: _slot(
           Icon(
-            _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            _obscure
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
             color: Au.ink,
             size: _iconSize,
           ),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/app_assets.dart';
-import '../auth_style.dart';
+import '../../../core/auth_style.dart';
 import 'auth_background.dart';
 
 /// Shared frame of the login / sign-up screens: themed background with waves,
@@ -28,7 +28,9 @@ class AuthScaffold extends StatelessWidget {
     Au.sync(context);
     final media = MediaQuery.of(context);
     final logoWidth = media.size.width * logoWidthFactor;
-    final top = logoTop < media.padding.top + 24 ? media.padding.top + 24 : logoTop;
+    final top = logoTop < media.padding.top + 24
+        ? media.padding.top + 24
+        : logoTop;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -45,8 +47,14 @@ class AuthScaffold extends StatelessWidget {
             children: [
               const AuthBackground(),
               SingleChildScrollView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(22, top, 22, media.padding.bottom + 28),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  22,
+                  top,
+                  22,
+                  media.padding.bottom + 28,
+                ),
                 child: Column(
                   children: [
                     Image.asset(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../auth_style.dart';
+import '../../../core/auth_style.dart';
 
 /// Background of the auth design: two blue waves in the top-left corner
 /// and two in the bottom-right corner, on a very dark navy (dark theme) or a

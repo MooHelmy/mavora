@@ -90,7 +90,9 @@ class StudioStore extends ChangeNotifier {
     job = j;
     notifyListeners();
 
-    if (serviceConfig.hasAiKey && draft.file.path != null && File(draft.file.path!).existsSync()) {
+    if ((serviceConfig.hasAiKey || serviceConfig.hasMediaBackend) &&
+        draft.file.path != null &&
+        File(draft.file.path!).existsSync()) {
       unawaited(_runRealAiJob(j));
     } else {
       _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
@@ -122,14 +124,26 @@ class StudioStore extends ChangeNotifier {
       j.progress = 0.25;
       notifyListeners();
 
+      final target = j.draft.target ?? studioLanguages[1];
+      final source = j.draft.source ?? studioLanguages.first;
+
+      if (!serviceConfig.hasAiKey && serviceConfig.hasMediaBackend) {
+        final fromBackend = await _subtitlesViaBackend(
+          uploadFile,
+          source: j.draft.source,
+          target: target,
+        );
+        if (j.status != StudioJobStatus.running) return;
+        _completeJob(j, fromBackend);
+        return;
+      }
+
       final segments = await _transcribeWithWhisper(uploadFile, j.draft.source);
       if (j.status != StudioJobStatus.running) return;
 
       j.progress = 0.58;
       notifyListeners();
 
-      final target = j.draft.target ?? studioLanguages[1];
-      final source = j.draft.source ?? studioLanguages.first;
       final translated = await _translateSegments(segments, source: source, target: target);
       if (j.status != StudioJobStatus.running) return;
 
@@ -146,6 +160,54 @@ class StudioStore extends ChangeNotifier {
       if (tempAudio != null) {
         unawaited(AppStorage.deleteFileIfExists(tempAudio.path));
       }
+    }
+  }
+
+  Future<List<SubtitleSegment>> _subtitlesViaBackend(
+    File file, {
+    required StudioLanguage? source,
+    required StudioLanguage target,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final boundary = '----MavoraBackend${DateTime.now().millisecondsSinceEpoch}';
+      final uri = Uri.parse('${serviceConfig.mediaBackendUrl}/ai/subtitles');
+      final req = await client.postUrl(uri);
+      req.headers.set(HttpHeaders.contentTypeHeader, 'multipart/form-data; boundary=$boundary');
+
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      final bytes = await file.readAsBytes();
+
+      final head = StringBuffer()
+        ..write('--$boundary\r\n')
+        ..write('Content-Disposition: form-data; name="target_lang"\r\n\r\n${target.english}\r\n');
+      if (source != null) {
+        head
+          ..write('--$boundary\r\n')
+          ..write('Content-Disposition: form-data; name="source_lang"\r\n\r\n${source.code}\r\n');
+      }
+      head
+        ..write('--$boundary\r\n')
+        ..write('Content-Disposition: form-data; name="file"; filename="$fileName"\r\n')
+        ..write('Content-Type: application/octet-stream\r\n\r\n');
+
+      req.add(utf8.encode(head.toString()));
+      req.add(bytes);
+      req.add(utf8.encode('\r\n--$boundary--\r\n'));
+
+      final res = await req.close().timeout(const Duration(minutes: 2));
+      final body = await utf8.decodeStream(res);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw HttpException('Backend AI ${res.statusCode}');
+      }
+      final map = jsonDecode(body) as Map<String, dynamic>;
+      final segs = (map['segments'] as List<dynamic>?) ?? [];
+      return segs
+          .whereType<Map<String, dynamic>>()
+          .map(SubtitleSegment.fromJson)
+          .toList();
+    } finally {
+      client.close(force: true);
     }
   }
 

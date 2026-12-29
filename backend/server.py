@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -5,13 +6,15 @@ import tempfile
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+import httpx
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 import yt_dlp
 
-app = FastAPI(title="Mavora Media Backend", version="1.0.0")
+app = FastAPI(title="Mavora Media Backend", version="1.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -24,17 +27,12 @@ class AnalyzeRequest(BaseModel):
     url: str
 
 
-class BurnRequest(BaseModel):
-    filename: str
-    srt: str
-    font: Optional[str] = "default"
-    size: Optional[str] = "medium"
-    color: Optional[str] = "white"
-
-
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "aiConfigured": bool(os.getenv("OPENAI_API_KEY", "").strip()),
+    }
 
 
 @app.post("/analyze")
@@ -114,7 +112,7 @@ async def convert(
     quality: str = Query("high"),
 ):
     tmp = Path(tempfile.mkdtemp(prefix="mavora_cv_"))
-    filename = request.headers.get("x-filename", "input.mp4")
+    filename = os.path.basename(request.headers.get("x-filename", "input.mp4"))
     in_path = tmp / filename
     out_path = tmp / f"output.{format.lower()}"
 
@@ -134,4 +132,88 @@ async def convert(
         shutil.rmtree(tmp, ignore_errors=True)
         raise HTTPException(status_code=500, detail=proc.stderr[-500:])
 
-    return FileResponse(str(out_path), filename=out_path.name)
+    return FileResponse(
+        str(out_path),
+        filename=out_path.name,
+        background=BackgroundTask(shutil.rmtree, tmp, True),
+    )
+
+
+@app.post("/ai/subtitles")
+async def ai_subtitles(
+    file: UploadFile = File(...),
+    source_lang: Optional[str] = Form(None),
+    target_lang: str = Form("English"),
+):
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured on server")
+
+    base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    raw = await file.read()
+
+    async with httpx.AsyncClient(timeout=120) as client:
+        data = {"model": "whisper-1", "response_format": "verbose_json"}
+        if source_lang:
+            data["language"] = source_lang
+
+        whisper_res = await client.post(
+            f"{base_url}/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            data=data,
+            files={"file": (file.filename or "audio.m4a", raw, "application/octet-stream")},
+        )
+        if whisper_res.status_code >= 300:
+            raise HTTPException(status_code=whisper_res.status_code, detail=whisper_res.text)
+
+        w_json = whisper_res.json()
+        raw_segs = w_json.get("segments") or []
+        if not raw_segs and w_json.get("text"):
+            raw_segs = [{"start": 0, "end": 5, "text": w_json["text"]}]
+
+        originals = [(s.get("text") or "").strip() for s in raw_segs]
+        translated = list(originals)
+
+        if originals:
+            chat_res = await client.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": "gpt-4o-mini",
+                    "temperature": 0.2,
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": (
+                                f"Translate each subtitle line into {target_lang}. "
+                                "Return ONLY a JSON array of strings with exact same length."
+                            ),
+                        },
+                        {"role": "user", "content": json.dumps(originals)},
+                    ],
+                },
+            )
+            if chat_res.status_code < 300:
+                content = chat_res.json()["choices"][0]["message"]["content"].strip()
+                content = content.strip("`").removeprefix("json").strip()
+                try:
+                    parsed = json.loads(content)
+                    if isinstance(parsed, list):
+                        translated = [str(x) for x in parsed]
+                except Exception:
+                    pass
+
+        segments = []
+        for idx, s in enumerate(raw_segs):
+            start = round(float(s.get("start") or 0))
+            end = max(start + 1, round(float(s.get("end") or start + 4)))
+            orig = originals[idx]
+            trans = translated[idx] if idx < len(translated) else orig
+            segments.append({
+                "start": start,
+                "end": end,
+                "original": orig,
+                "translated": trans,
+            })
+
+        return {"segments": segments}

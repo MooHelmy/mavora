@@ -217,3 +217,78 @@ async def ai_subtitles(
             })
 
         return {"segments": segments}
+
+
+
+_ASS_COLOURS = {
+    "white": "&HFFFFFF&",
+    "yellow": "&H00FFFF&",
+    "cyan": "&HFFFF00&",
+    "green": "&H00FF00&",
+    "red": "&H0000FF&",
+    "black": "&H000000&",
+}
+_ASS_SIZES = {"small": 18, "medium": 24, "large": 32, "xlarge": 40}
+
+@app.post("/burn-subtitles")
+async def burn_subtitles(
+    video: UploadFile = File(...),
+    srt: str = Form(...),
+    font: str = Form("default"),
+    size: str = Form("medium"),
+    color: str = Form("white"),
+):
+    tmp = Path(tempfile.mkdtemp(prefix="mavora_bs_"))
+    in_path = tmp / "input.mp4"
+    srt_path = tmp / "captions.srt"
+    out_path = tmp / "output.mp4"
+
+    try:
+        with open(in_path, "wb") as f:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
+        if in_path.stat().st_size == 0:
+            raise HTTPException(status_code=400, detail="empty video upload")
+        srt_path.write_text(srt, encoding="utf-8")
+
+        style = [
+            f"FontSize={_ASS_SIZES.get((size or 'medium').lower(), 24)}",
+            f"PrimaryColour={_ASS_COLOURS.get((color or 'white').lower(), '&HFFFFFF&')}",
+            "OutlineColour=&H000000&",
+            "BorderStyle=1",
+            "Outline=1",
+            "Shadow=0",
+        ]
+        if font and font.lower() != "default":
+            style.insert(0, f"FontName={font}")
+
+        safe = str(srt_path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+        vf = "subtitles=filename='{}':force_style='{}'".format(safe, ",".join(style))
+
+        cmd = [
+            "ffmpeg", "-y", "-threads", "2", "-i", str(in_path),
+            "-vf", vf,
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "128k",
+            "-movflags", "+faststart",
+            str(out_path),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0 or not out_path.exists():
+            raise HTTPException(status_code=500, detail=(proc.stderr or "")[-500:])
+
+        return FileResponse(
+            str(out_path),
+            filename="subtitled.mp4",
+            media_type="video/mp4",
+            background=BackgroundTask(shutil.rmtree, tmp, True),
+        )
+    except HTTPException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    except Exception as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=str(exc)[-300:])

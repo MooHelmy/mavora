@@ -125,15 +125,31 @@ class _SubtitleExportScreenState extends State<SubtitleExportScreen> {
           try {
             final uri = Uri.parse('${serviceConfig.mediaBackendUrl}/burn-subtitles');
             final req = await client.postUrl(uri);
-            req.headers.contentType = ContentType.json;
-            req.write(jsonEncode({
-              'filename': project.name,
-              'srt': project.buildSubtitleFile(ExportMethod.srt),
-              'font': _font ?? 'default',
-              'size': _size ?? 'medium',
-              'color': _color ?? 'white',
-            }));
-            final res = await req.close().timeout(const Duration(minutes: 2));
+            final boundary = '----mavora${DateTime.now().microsecondsSinceEpoch}';
+            req.headers.set('content-type', 'multipart/form-data; boundary=$boundary');
+
+            void part(String name, String value) {
+              req.add(utf8.encode(
+                '--$boundary\r\n'
+                'Content-Disposition: form-data; name="$name"\r\n\r\n'
+                '$value\r\n',
+              ));
+            }
+
+            part('srt', project.buildSubtitleFile(ExportMethod.srt));
+            part('font', _font ?? 'default');
+            part('size', _size ?? 'medium');
+            part('color', _color ?? 'white');
+
+            req.add(utf8.encode(
+              '--$boundary\r\n'
+              'Content-Disposition: form-data; name="video"; filename="input.mp4"\r\n'
+              'Content-Type: video/mp4\r\n\r\n',
+            ));
+            await req.addStream(File(mediaPath).openRead());
+            req.add(utf8.encode('\r\n--$boundary--\r\n'));
+
+            final res = await req.close().timeout(const Duration(minutes: 10));
             if (res.statusCode >= 200 && res.statusCode < 300) {
               final bytes = <int>[];
               await for (final c in res) {

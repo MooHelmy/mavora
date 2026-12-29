@@ -13,16 +13,22 @@ class DownloadThumb extends StatelessWidget {
     this.radius = 16,
     this.showPlay = false,
     this.playSize = 44,
+    this.onPlay,
   });
 
   final DownloadItem item;
   final double radius;
   final bool showPlay;
   final double playSize;
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context) {
-    if (item.isAudio) return _AudioThumb(radius: radius);
+    if (item.isAudio) {
+      return onPlay == null
+          ? _AudioThumb(radius: radius)
+          : GestureDetector(onTap: onPlay, child: _AudioThumb(radius: radius));
+    }
 
     return MediaThumbnail(
       style: item.thumb,
@@ -30,6 +36,7 @@ class DownloadThumb extends StatelessWidget {
       radius: radius,
       showPlay: showPlay,
       playSize: playSize,
+      onPlay: onPlay,
     );
   }
 }

@@ -73,6 +73,9 @@ Future<bool> confirmDialog(
 
 /// Bottom sheet for the legal texts (privacy policy, terms of use).
 Future<void> showLegalSheet(BuildContext context, String title) {
+  final isPrivacy = title.contains('الخصوصية');
+  final sections = isPrivacy ? _privacySections : _termsSections;
+
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -82,11 +85,12 @@ Future<void> showLegalSheet(BuildContext context, String title) {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.78),
           padding: EdgeInsets.fromLTRB(
             22,
             18,
             22,
-            MediaQuery.of(ctx).padding.bottom + 26,
+            MediaQuery.of(ctx).padding.bottom + 22,
           ),
           decoration: BoxDecoration(
             color: p.card,
@@ -111,10 +115,27 @@ Future<void> showLegalSheet(BuildContext context, String title) {
                 title,
                 style: Hm.ar(20, weight: FontWeight.w700, color: p.text),
               ),
-              const SizedBox(height: 10),
-              Text(
-                'سيتم عرض النص الكامل هنا قريبًا.',
-                style: Hm.ar(15, color: p.textSecondary, height: 1.7),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (heading, body) in sections) ...[
+                        Text(
+                          heading,
+                          style: Hm.ar(15.5, weight: FontWeight.w700, color: p.text, height: 1.5),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          body,
+                          style: Hm.ar(14, color: p.textSecondary, height: 1.7),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -123,6 +144,44 @@ Future<void> showLegalSheet(BuildContext context, String title) {
     },
   );
 }
+
+const _privacySections = <(String, String)>[
+  (
+    '1. البيانات التي نجمعها',
+    'يحفظ تطبيق Mavora بيانات حسابك الأساسية (الاسم والبريد الإلكتروني وتفضيلات التطبيق) محليًا على جهازك مع تشفير كلمات المرور باستخدام خوارزمية SHA-256.',
+  ),
+  (
+    '2. ملفات الوسائط',
+    'تتم معالجة الملفات التي تختارها من جهازك محليًا. وفي حال تفعيلك لخدمات الذكاء الاصطناعي أو خادم الاستخراج في الإعدادات، تُرسل البيانات فقط إلى نقطة النهاية التي تحددها.',
+  ),
+  (
+    '3. الأذونات',
+    'نطلب إذن الوصول إلى الكاميرا والصور والملفات فقط عند اختيارك لالتقاط صورة شخصية أو استيراد وسائط للتحويل أو إنشاء الترجمات.',
+  ),
+  (
+    '4. حقوقك والتحكم بالبيانات',
+    'يمكنك تعديل بياناتك، مسح الملفات المؤقتة من إدارة التخزين، أو حذف حسابك نهائيًا في أي وقت من صفحة إدارة الحساب.',
+  ),
+];
+
+const _termsSections = <(String, String)>[
+  (
+    '1. قبول الشروط',
+    'باستخدامك لتطبيق Mavora فإنك توافق على الالتزام بهذه الشروط واستخدام أدوات التحميل والتحويل والترجمة بما يتوافق مع القوانين المعمول بها.',
+  ),
+  (
+    '2. حقوق الملكية الفكرية',
+    'أنت مسؤول عن التأكد من امتلاكك لحقوق استخدام أو تنزيل أو تعديل أي محتوى وسائط تقوم بمعالجته عبر التطبيق.',
+  ),
+  (
+    '3. الاشتراكات ورصيد الذكاء الاصطناعي',
+    'تمنحك الباقات المدفوعة ميزات موسعة ورصيدًا إضافيًا للذكاء الاصطناعي. يمكنك إدارة التجديد التلقائي أو إلغاء الاشتراك في أي وقت قبل تاريخ التجديد.',
+  ),
+  (
+    '4. تحديثات الخدمة',
+    'نعمل باستمرار على تحسين أداء التطبيق واستقراره، وقد نقوم بتحديث الميزات والسياسات مع إشعار المستخدمين بالتغييرات الجوهرية.',
+  ),
+];
 
 /// Page frame: header (back · logo · bell), title, subtitle, content.
 class SettingsPage extends StatelessWidget {

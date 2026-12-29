@@ -5,7 +5,12 @@ enum MediaKind { video, audio, backup }
 enum ThumbStyle { coast, lake }
 
 class VideoQuality {
-  const VideoQuality({required this.label, required this.sizeMb, this.tag});
+  const VideoQuality({
+    required this.label,
+    required this.sizeMb,
+    this.tag,
+    this.streamUrl,
+  });
 
   /// e.g. "1080p Full HD"
   final String label;
@@ -13,6 +18,9 @@ class VideoQuality {
 
   /// "HD" / "SD" badge (only the analysis-success screen shows it).
   final String? tag;
+
+  /// Optional direct stream URL for this specific quality.
+  final String? streamUrl;
 
   String get sizeText => '${sizeMb.toStringAsFixed(1)} MB';
 }
@@ -45,6 +53,9 @@ class MediaInfo {
     required this.options,
     this.englishTitle,
     this.thumbnailUrl,
+    this.streamUrl,
+    this.audioStreamUrl,
+    this.isExampleDemo = false,
   });
 
   final String url;
@@ -59,6 +70,11 @@ class MediaInfo {
   final List<VideoQuality> videoQualities;
   final List<VideoQuality> audioQualities;
   final List<MediaOption> options;
+
+  /// Resolved direct media URL (if available from direct link, HTML meta, or backend).
+  final String? streamUrl;
+  final String? audioStreamUrl;
+  final bool isExampleDemo;
 
   List<VideoQuality> qualitiesFor(MediaKind kind) =>
       kind == MediaKind.audio ? audioQualities : videoQualities;
@@ -75,4 +91,14 @@ class DownloadRequest {
   final MediaInfo info;
   final MediaKind kind;
   final VideoQuality quality;
+
+  String? get resolvedStreamUrl {
+    if (quality.streamUrl != null && quality.streamUrl!.isNotEmpty) {
+      return quality.streamUrl;
+    }
+    if (kind == MediaKind.audio && info.audioStreamUrl != null) {
+      return info.audioStreamUrl;
+    }
+    return info.streamUrl;
+  }
 }

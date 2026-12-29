@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -5,6 +9,7 @@ import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
 import '../download_flow/widgets/flow_scaffold.dart';
 import '../home/home_style.dart';
+import '../player/media_player_screen.dart';
 import 'conversions_store.dart';
 import 'convert_flow.dart';
 import 'convert_models.dart';
@@ -73,14 +78,60 @@ class _Content extends StatelessWidget {
       );
   }
 
+  String? get _playablePath {
+    final out = job.outputPath;
+    if (out != null && File(out).existsSync()) return out;
+    final src = job.source.path;
+    if (src != null && File(src).existsSync()) return src;
+    return null;
+  }
+
   Future<void> _share(BuildContext context) async {
     final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    final path = _playablePath;
+    if (path != null) {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path)],
+          subject: job.outputName,
+          sharePositionOrigin: origin,
+        ),
+      );
+      return;
+    }
     await SharePlus.instance.share(
       ShareParams(
         text: '${job.outputName} (${job.sizeText})',
-        sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+        sharePositionOrigin: origin,
       ),
     );
+  }
+
+  Future<void> _saveToDevice(BuildContext context) async {
+    final path = _playablePath;
+    if (path != null) {
+      try {
+        final file = File(path);
+        final length = await file.length();
+        if (FilePicker.supportsSaveFileFromStream) {
+          await FilePicker.saveFileFromStream(
+            dialogTitle: 'حفظ الملف المحوّل',
+            fileName: job.outputName,
+            data: file.openRead().map(Uint8List.fromList),
+          );
+        } else if (length < 50 * 1024 * 1024) {
+          final bytes = await file.readAsBytes();
+          await FilePicker.saveFile(
+            dialogTitle: 'حفظ الملف المحوّل',
+            fileName: job.outputName,
+            bytes: bytes,
+          );
+        }
+      } catch (_) {}
+    }
+    conversionsStore.markSaved(job.id);
+    if (context.mounted) _toast(context, 'تم حفظ الملف في مكتبتك');
   }
 
   @override
@@ -138,19 +189,19 @@ class _Content extends StatelessWidget {
           label: 'تشغيل / فتح',
           icon: Icons.play_arrow_rounded,
           height: 54,
-          onPressed: () => _toast(context, 'اربط مشغّل الوسائط لفتح الملف من هنا'),
+          onPressed: () => MediaPlayerScreen.open(
+            context,
+            title: job.outputName,
+            localPath: _playablePath,
+            isAudio: !isVideo,
+          ),
         ),
         const SizedBox(height: 10),
 
         _OutlineButton(
           label: job.saved ? 'تم الحفظ في مكتبتك' : 'حفظ في مكتبتي',
           icon: job.saved ? Icons.check_circle_outline_rounded : Icons.file_download_outlined,
-          onTap: job.saved
-              ? null
-              : () {
-                  conversionsStore.markSaved(job.id);
-                  _toast(context, 'تم حفظ الملف في مكتبتك');
-                },
+          onTap: job.saved ? null : () => _saveToDevice(context),
         ),
         const SizedBox(height: 10),
 

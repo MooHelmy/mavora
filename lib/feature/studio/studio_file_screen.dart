@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../convert/conversions_store.dart';
 import '../convert/convert_models.dart';
 import '../convert/media_picker_service.dart';
 import '../convert/widgets/convert_art.dart' show FileBadge;
 import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
 import '../download_flow/widgets/flow_scaffold.dart';
+import '../downloads/download_item.dart';
+import '../downloads/downloads_store.dart';
 import '../home/home_style.dart';
 import 'studio_flow.dart';
 import 'studio_models.dart';
@@ -18,15 +21,14 @@ enum _Source { device, library }
 
 /// "اختيار ملف الفيديو أو الصوت" — step 1 of the studio flow.
 ///
-/// The file can come from the device or from a previous project of the
+/// The file can come from the device or from a previous project / item in the
 /// library. "متابعة" stays disabled until the file is analysed and compatible.
 class StudioFileScreen extends StatefulWidget {
   const StudioFileScreen({
     super.key,
-    this.service = const FakeMediaPickerService(),
+    this.service = const RealMediaPickerService(),
   });
 
-  /// Swap [FakeMediaPickerService] for a real picker (see media_picker_service.dart).
   final MediaPickerService service;
 
   @override
@@ -98,25 +100,59 @@ class _StudioFileScreenState extends State<StudioFileScreen> {
   }
 
   Future<void> _pickFromLibrary() async {
-    final projects = studioStore.projects;
-    if (projects.isEmpty) {
-      _toast('لا توجد مشاريع سابقة في مكتبتك بعد');
+    final options = <_LibraryMediaItem>[
+      for (final p in studioStore.projects)
+        _LibraryMediaItem(
+          title: p.name,
+          subtitle: '${p.source.arabic} ← ${p.target.arabic}',
+          media: PickedMedia(
+            name: p.name,
+            sizeMb: p.durationSeconds / 6.0,
+            isVideo: true,
+            path: p.mediaPath,
+          ),
+        ),
+      for (final d in downloadsStore.items)
+        if (d.status == DownloadStatus.completed)
+          _LibraryMediaItem(
+            title: d.fileName,
+            subtitle: '${d.chipLabel} • ${d.sizeText}',
+            media: PickedMedia(
+              name: d.fileName,
+              sizeMb: d.sizeMb,
+              isVideo: !d.isAudio,
+              path: d.localPath,
+            ),
+          ),
+      for (final c in conversionsStore.jobs)
+        if (c.status == ConversionStatus.completed)
+          _LibraryMediaItem(
+            title: c.outputName,
+            subtitle: '${c.format.label} • ${c.sizeText}',
+            media: PickedMedia(
+              name: c.outputName,
+              sizeMb: c.sizeMb,
+              isVideo: c.format.isVideo,
+              path: c.outputPath ?? c.source.path,
+            ),
+          ),
+    ];
+
+    if (options.isEmpty) {
+      _toast('لا توجد ملفات سابقة في مكتبتك بعد');
       return;
     }
 
     setState(() => _source = _Source.library);
-    final chosen = await showModalBottomSheet<StudioProject>(
+    final chosen = await showModalBottomSheet<PickedMedia>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => _LibrarySheet(projects: projects),
+      builder: (_) => _LibrarySheet(items: options),
     );
     if (!mounted || chosen == null) return;
 
-    // The media of a finished project is used again for a new translation.
-    _setFile(
-      PickedMedia(name: chosen.name, sizeMb: chosen.durationSeconds / 6.0, isVideo: true),
-    );
+    _setFile(chosen);
   }
 
   /// Shows "--:--" / "-- MB" for a moment, like the design, then the real values.
@@ -525,10 +561,22 @@ class _CompatPill extends StatelessWidget {
 
 // ── library bottom sheet ────────────────────────────────────────────────────
 
-class _LibrarySheet extends StatelessWidget {
-  const _LibrarySheet({required this.projects});
+class _LibraryMediaItem {
+  const _LibraryMediaItem({
+    required this.title,
+    required this.subtitle,
+    required this.media,
+  });
 
-  final List<StudioProject> projects;
+  final String title;
+  final String subtitle;
+  final PickedMedia media;
+}
+
+class _LibrarySheet extends StatelessWidget {
+  const _LibrarySheet({required this.items});
+
+  final List<_LibraryMediaItem> items;
 
   @override
   Widget build(BuildContext context) {
@@ -561,30 +609,34 @@ class _LibrarySheet extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              'اختر من مشاريعك السابقة',
+              'اختر من مكتبة Mavora',
               style: Hm.ar(18, weight: FontWeight.w700, color: p.text),
             ),
             const SizedBox(height: 12),
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: projects.length,
+                itemCount: items.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, i) {
-                  final project = projects[i];
+                  final entry = items[i];
                   return FlowCard(
                     radius: 16,
                     height: 62,
-                    onTap: () => Navigator.of(context).pop(project),
+                    onTap: () => Navigator.of(context).pop(entry.media),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Directionality(
                       textDirection: TextDirection.ltr,
                       child: Row(
                         children: [
-                          const FileBadge(
+                          FileBadge(
                             width: 30,
-                            colors: [Color(0xFF6C7BFF), Color(0xFF4B4FE0)],
-                            icon: Icons.play_arrow_rounded,
+                            colors: entry.media.isVideo
+                                ? const [Color(0xFF6C7BFF), Color(0xFF4B4FE0)]
+                                : FileBadge.purple,
+                            icon: entry.media.isVideo
+                                ? Icons.play_arrow_rounded
+                                : Icons.music_note_rounded,
                             shadow: false,
                           ),
                           const SizedBox(width: 14),
@@ -594,13 +646,13 @@ class _LibrarySheet extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  project.name,
+                                  entry.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Hm.latin(15, weight: FontWeight.w600, color: p.text, height: 1.2),
                                 ),
                                 Text(
-                                  '${project.source.arabic} ← ${project.target.arabic}',
+                                  entry.subtitle,
                                   textDirection: TextDirection.rtl,
                                   style: Hm.ar(12, color: p.textSecondary, height: 1.3),
                                 ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/account_store.dart';
 import '../download_flow/flow_palette.dart';
 import '../download_flow/settings_screen.dart';
 import '../download_flow/widgets/flow_controls.dart';
@@ -20,12 +21,12 @@ import 'widgets/profile_avatar.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     super.key,
-    this.profile = demoProfile,
+    this.profile,
     this.avatar,
     this.onLogout,
   });
 
-  final UserProfile profile;
+  final UserProfile? profile;
 
   /// The user's photo (e.g. `NetworkImage(url)`); a drawn avatar is used when null.
   final ImageProvider? avatar;
@@ -73,6 +74,7 @@ class ProfileScreen extends StatelessWidget {
     );
 
     if (ok != true || !context.mounted) return;
+    accountStore.logout();
     if (onLogout != null) {
       onLogout!();
     } else {
@@ -84,77 +86,84 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = FlowPalette.of(context);
 
-    return FlowScaffold(
-      trailing: FlowTrailing.bell,
-      plainHeader: true,
-      headerGap: 22,
-      horizontalPadding: 14,
-      background: const ProfileBackground(),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: Text(
-            'الملف الشخصي',
-            style: Hm.ar(26, weight: FontWeight.w700, color: p.text, height: 1.3),
-          ),
-        ),
-        const SizedBox(height: 18),
-        _ProfileCard(
-          profile: profile,
-          avatar: avatar,
-          onCamera: () => changeAvatar(context),
-        ),
-        const SizedBox(height: 24),
+    return ListenableBuilder(
+      listenable: accountStore,
+      builder: (context, _) {
+        final activeProfile = profile ?? accountStore.profile;
 
-        _MenuRow(
-          icon: const CrownIcon(size: 32),
-          title: 'الاشتراك',
-          onTap: () => profile.isPremium
-              ? SubscriptionScreen.open(context)
-              : PlansScreen.open(context),
-        ),
-        const SizedBox(height: 6),
-        _MenuRow(
-          icon: const ProfileAiIcon(size: 36),
-          title: 'رصيد الذكاء الاصطناعي',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const CreditsScreen()),
-          ),
-        ),
-        const SizedBox(height: 6),
-        _MenuRow(
-          icon: const Icon(Icons.storage_rounded, color: Color(0xFF3B8DF8), size: 34),
-          title: 'إدارة التخزين',
-          onTap: () => StorageScreen.open(context),
-        ),
-        const SizedBox(height: 6),
-        _MenuRow(
-          icon: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(Icons.settings_rounded, color: Color(0xFF3B8DF8), size: 36),
-              if (!p.isDark) const CircleAvatar(radius: 5, backgroundColor: Color(0xFFA8CFFF)),
-            ],
-          ),
-          title: 'الإعدادات',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-          ),
-        ),
-        const SizedBox(height: 6),
-        _MenuRow(
-          icon: Icon(
-            p.isDark ? Icons.help_outline_rounded : Icons.help_rounded,
-            color: p.isDark ? const Color(0xFF3FA0FF) : const Color(0xFF2F8BFF),
-            size: 34,
-          ),
-          title: 'المساعدة',
-          onTap: () => SupportScreen.open(context),
-        ),
-        const SizedBox(height: 25),
+        return FlowScaffold(
+          trailing: FlowTrailing.bell,
+          plainHeader: true,
+          headerGap: 22,
+          horizontalPadding: 14,
+          background: const ProfileBackground(),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                'الملف الشخصي',
+                style: Hm.ar(26, weight: FontWeight.w700, color: p.text, height: 1.3),
+              ),
+            ),
+            const SizedBox(height: 18),
+            _ProfileCard(
+              profile: activeProfile,
+              avatar: avatar,
+              onCamera: () => changeAvatar(context),
+            ),
+            const SizedBox(height: 24),
 
-        _LogoutButton(onTap: () => _logout(context)),
-      ],
+            _MenuRow(
+              icon: const CrownIcon(size: 32),
+              title: 'الاشتراك',
+              onTap: () => activeProfile.isPremium
+                  ? SubscriptionScreen.open(context)
+                  : PlansScreen.open(context),
+            ),
+            const SizedBox(height: 6),
+            _MenuRow(
+              icon: const ProfileAiIcon(size: 36),
+              title: 'رصيد الذكاء الاصطناعي',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const CreditsScreen()),
+              ),
+            ),
+            const SizedBox(height: 6),
+            _MenuRow(
+              icon: const Icon(Icons.storage_rounded, color: Color(0xFF3B8DF8), size: 34),
+              title: 'إدارة التخزين',
+              onTap: () => StorageScreen.open(context),
+            ),
+            const SizedBox(height: 6),
+            _MenuRow(
+              icon: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Icon(Icons.settings_rounded, color: Color(0xFF3B8DF8), size: 36),
+                  if (!p.isDark) const CircleAvatar(radius: 5, backgroundColor: Color(0xFFA8CFFF)),
+                ],
+              ),
+              title: 'الإعدادات',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+              ),
+            ),
+            const SizedBox(height: 6),
+            _MenuRow(
+              icon: Icon(
+                p.isDark ? Icons.help_outline_rounded : Icons.help_rounded,
+                color: p.isDark ? const Color(0xFF3FA0FF) : const Color(0xFF2F8BFF),
+                size: 34,
+              ),
+              title: 'المساعدة',
+              onTap: () => SupportScreen.open(context),
+            ),
+            const SizedBox(height: 25),
+
+            _LogoutButton(onTap: () => _logout(context)),
+          ],
+        );
+      },
     );
   }
 }

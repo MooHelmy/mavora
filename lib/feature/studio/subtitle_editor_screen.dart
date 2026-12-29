@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
@@ -14,12 +16,9 @@ import 'widgets/studio_scenery.dart';
 import 'widgets/studio_widgets.dart';
 import 'widgets/studio_controls.dart';
 
-/// "محرر الترجمة" — preview the video, edit / add / delete subtitle lines,
-/// undo, then "حفظ التغييرات" → export.
-///
-/// The player is a *simulation* (a painted frame and a timer). To use a real
-/// video, add the `video_player` package and replace [_VideoCard]'s
-/// `StudioScenery` with a `VideoPlayer`, driving [_position] from its controller.
+/// "محرر الترجمة" — preview the video (real file via `video_player` when
+/// available, or scenery fallback), edit / add / delete subtitle lines,
+/// undo, fullscreen preview, then "حفظ التغييرات" → export.
 class SubtitleEditorScreen extends StatefulWidget {
   const SubtitleEditorScreen({super.key, required this.project});
 
@@ -40,15 +39,18 @@ class _SubtitleEditorScreenState extends State<SubtitleEditorScreen> {
   final GlobalKey _editingKey = GlobalKey();
   int? _editing;
 
-  // simulated player
+  // real video player (when mediaPath exists) + timer fallback
+  VideoPlayerController? _video;
+  bool _videoReady = false;
   Timer? _timer;
   int _position = 0;
   bool _playing = false;
   bool _muted = false;
 
   int get _duration {
+    final videoDur = _videoReady ? (_video?.value.duration.inSeconds ?? 0) : 0;
     final last = _segments.isEmpty ? 0 : _segments.map((s) => s.end).reduce(math.max);
-    return math.max(widget.project.durationSeconds, last);
+    return math.max(math.max(widget.project.durationSeconds, last), videoDur);
   }
 
   SubtitleSegment? get _activeSegment {
@@ -59,8 +61,45 @@ class _SubtitleEditorScreenState extends State<SubtitleEditorScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _initVideoIfPresent();
+  }
+
+  Future<void> _initVideoIfPresent() async {
+    final path = widget.project.mediaPath;
+    if (path == null || path.isEmpty || !File(path).existsSync()) return;
+    try {
+      final ctrl = VideoPlayerController.file(File(path));
+      _video = ctrl;
+      await ctrl.initialize();
+      if (!mounted) return;
+      ctrl.addListener(_onVideoTick);
+      setState(() => _videoReady = true);
+    } catch (_) {
+      _video = null;
+      _videoReady = false;
+    }
+  }
+
+  void _onVideoTick() {
+    final c = _video;
+    if (!mounted || c == null || !c.value.isInitialized) return;
+    final sec = c.value.position.inSeconds;
+    final isPlaying = c.value.isPlaying;
+    if (sec != _position || isPlaying != _playing) {
+      setState(() {
+        _position = sec;
+        _playing = isPlaying;
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _video?.removeListener(_onVideoTick);
+    _video?.dispose();
     _editor.dispose();
     _focus.dispose();
     super.dispose();
@@ -100,6 +139,19 @@ class _SubtitleEditorScreenState extends State<SubtitleEditorScreen> {
   // ── player ────────────────────────────────────────────────────────────────
 
   void _togglePlay() {
+    final v = _video;
+    if (_videoReady && v != null) {
+      if (v.value.isPlaying) {
+        v.pause();
+      } else {
+        if (v.value.position >= v.value.duration) {
+          v.seekTo(Duration.zero);
+        }
+        v.play();
+      }
+      return;
+    }
+
     if (_playing) {
       _timer?.cancel();
       setState(() => _playing = false);
@@ -120,8 +172,44 @@ class _SubtitleEditorScreenState extends State<SubtitleEditorScreen> {
     });
   }
 
-  void _seek(double value) =>
-      setState(() => _position = math.min(math.max(value.round(), 0), _duration));
+  void _seek(double value) {
+    final sec = math.min(math.max(value.round(), 0), _duration);
+    if (_videoReady && _video != null) {
+      _video!.seekTo(Duration(seconds: sec));
+    }
+    setState(() => _position = sec);
+  }
+
+  void _toggleMute() {
+    final next = !_muted;
+    if (_videoReady && _video != null) {
+      _video!.setVolume(next ? 0 : 1);
+    }
+    setState(() => _muted = next);
+  }
+
+  Future<void> _openFullscreen() async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (_) => _FullscreenPreviewDialog(
+        video: _videoReady ? _video : null,
+        position: _position,
+        duration: _duration,
+        playing: _playing,
+        muted: _muted,
+        subtitleFor: (sec) {
+          for (final s in _segments) {
+            if (sec >= s.start && sec < s.end) return s.translated;
+          }
+          return null;
+        },
+        onTogglePlay: _togglePlay,
+        onSeek: _seek,
+        onMute: _toggleMute,
+      ),
+    );
+  }
 
   // ── editing ───────────────────────────────────────────────────────────────
 
@@ -255,6 +343,7 @@ class _SubtitleEditorScreenState extends State<SubtitleEditorScreen> {
         ),
         const SizedBox(height: 10),
         _VideoCard(
+          video: _videoReady ? _video : null,
           position: _position,
           duration: _duration,
           playing: _playing,
@@ -262,8 +351,8 @@ class _SubtitleEditorScreenState extends State<SubtitleEditorScreen> {
           subtitle: _activeSegment?.translated,
           onToggle: _togglePlay,
           onSeek: _seek,
-          onMute: () => setState(() => _muted = !_muted),
-          onFullscreen: () => _toast('قريبًا'),
+          onMute: _toggleMute,
+          onFullscreen: _openFullscreen,
         ),
         const SizedBox(height: 10),
 
@@ -314,6 +403,7 @@ class _SubtitleEditorScreenState extends State<SubtitleEditorScreen> {
 
 class _VideoCard extends StatelessWidget {
   const _VideoCard({
+    this.video,
     required this.position,
     required this.duration,
     required this.playing,
@@ -325,6 +415,7 @@ class _VideoCard extends StatelessWidget {
     required this.onFullscreen,
   });
 
+  final VideoPlayerController? video;
   final int position;
   final int duration;
   final bool playing;
@@ -349,7 +440,17 @@ class _VideoCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            const StudioScenery(),
+            if (video != null && video!.value.isInitialized)
+              FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: video!.value.size.width,
+                  height: video!.value.size.height,
+                  child: VideoPlayer(video!),
+                ),
+              )
+            else
+              const StudioScenery(),
 
             // tap the picture to play / pause
             Positioned.fill(
@@ -906,6 +1007,174 @@ class _TimeStepper extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _FullscreenPreviewDialog extends StatefulWidget {
+  const _FullscreenPreviewDialog({
+    required this.video,
+    required this.position,
+    required this.duration,
+    required this.playing,
+    required this.muted,
+    required this.subtitleFor,
+    required this.onTogglePlay,
+    required this.onSeek,
+    required this.onMute,
+  });
+
+  final VideoPlayerController? video;
+  final int position;
+  final int duration;
+  final bool playing;
+  final bool muted;
+  final String? Function(int seconds) subtitleFor;
+  final VoidCallback onTogglePlay;
+  final ValueChanged<double> onSeek;
+  final VoidCallback onMute;
+
+  @override
+  State<_FullscreenPreviewDialog> createState() => _FullscreenPreviewDialogState();
+}
+
+class _FullscreenPreviewDialogState extends State<_FullscreenPreviewDialog> {
+  late int _pos = widget.position;
+  late bool _playing = widget.playing;
+  late bool _muted = widget.muted;
+  Timer? _sync;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync = Timer.periodic(const Duration(milliseconds: 400), (_) {
+      if (!mounted) return;
+      final v = widget.video;
+      if (v != null && v.value.isInitialized) {
+        setState(() {
+          _pos = v.value.position.inSeconds;
+          _playing = v.value.isPlaying;
+        });
+      } else if (_playing) {
+        setState(() {
+          if (_pos < widget.duration) {
+            _pos++;
+          } else {
+            _playing = false;
+          }
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sync?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = widget.subtitleFor(_pos);
+    final max = math.max(widget.duration, 1);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (widget.video != null && widget.video!.value.isInitialized)
+              Center(
+                child: AspectRatio(
+                  aspectRatio: widget.video!.value.aspectRatio > 0
+                      ? widget.video!.value.aspectRatio
+                      : 16 / 9,
+                  child: VideoPlayer(widget.video!),
+                ),
+              )
+            else
+              const StudioScenery(),
+            if (sub != null && sub.isNotEmpty)
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: 72,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      sub,
+                      textAlign: TextAlign.center,
+                      style: Hm.latin(16, weight: FontWeight.w600, height: 1.35),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: 12,
+              left: 12,
+              child: IconButton(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.fullscreen_exit_rounded, color: Colors.white, size: 30),
+              ),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 12,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: () {
+                        widget.onTogglePlay();
+                        setState(() => _playing = !_playing);
+                      },
+                      icon: Icon(
+                        _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 30,
+                      ),
+                    ),
+                    Text(
+                      '${formatClock(_pos)} / ${formatClock(widget.duration)}',
+                      style: Hm.latin(13, weight: FontWeight.w500),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: _pos.clamp(0, max).toDouble(),
+                        max: max.toDouble(),
+                        activeColor: const Color(0xFF4DA6FF),
+                        onChanged: (v) {
+                          widget.onSeek(v);
+                          setState(() => _pos = v.round());
+                        },
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        widget.onMute();
+                        setState(() => _muted = !_muted);
+                      },
+                      icon: Icon(
+                        _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

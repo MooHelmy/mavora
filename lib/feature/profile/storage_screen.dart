@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/app_storage.dart';
 import '../convert/conversions_store.dart';
 import '../convert/convert_models.dart';
 import '../download_flow/flow_palette.dart';
@@ -12,8 +13,7 @@ import '../downloads/downloads_store.dart';
 import '../home/home_style.dart';
 
 /// Temporary files (thumbnails, partial data) in MB.
-/// size) and delete the real files in the clear actions below.
-final ValueNotifier<double> appCacheMb = ValueNotifier<double>(18.4);
+final ValueNotifier<double> appCacheMb = ValueNotifier<double>(0.0);
 
 const _videoColor = Color(0xFF3B8DF8);
 const _audioColor = Color(0xFF7C5CFF);
@@ -95,12 +95,38 @@ String _filesAr(int n) {
 }
 
 /// "إدارة التخزين": how much space Mavora uses and ways to free it.
-class StorageScreen extends StatelessWidget {
+class StorageScreen extends StatefulWidget {
   const StorageScreen({super.key});
 
   static Future<void> open(BuildContext context) => Navigator.of(
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => const StorageScreen()));
+
+  @override
+  State<StorageScreen> createState() => _StorageScreenState();
+}
+
+class _StorageScreenState extends State<StorageScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _refreshCacheSize();
+  }
+
+  Future<void> _refreshCacheSize() async {
+    final mb = await AppStorage.cacheSizeMb();
+    if (mounted) appCacheMb.value = mb;
+  }
+
+  Future<void> _clearCache(BuildContext context, double currentMb) async {
+    if (currentMb <= 0) {
+      _say(context, 'لا توجد ملفات مؤقتة');
+      return;
+    }
+    await AppStorage.clearCache();
+    appCacheMb.value = await AppStorage.cacheSizeMb();
+    if (context.mounted) _say(context, 'تم مسح الملفات المؤقتة');
+  }
 
   void _say(BuildContext context, String message) =>
       ScaffoldMessenger.of(context)
@@ -266,14 +292,7 @@ class StorageScreen extends StatelessWidget {
                   subtitle: 'ذاكرة التخزين المؤقت',
                   mb: u.cache,
                   total: u.total,
-                  onDelete: () {
-                    if (u.cache <= 0) {
-                      _say(context, 'لا توجد ملفات مؤقتة');
-                    } else {
-                      appCacheMb.value = 0;
-                      _say(context, 'تم مسح الملفات المؤقتة');
-                    }
-                  },
+                  onDelete: () => _clearCache(context, u.cache),
                 ),
                 const SizedBox(height: 18),
                 _ActionButton(
@@ -286,14 +305,7 @@ class StorageScreen extends StatelessWidget {
                       ? const Color(0xFF3B9BFF)
                       : const Color(0xFF3B8DF8),
                   color: dark ? Colors.white : const Color(0xFF1F5FD6),
-                  onTap: () {
-                    if (u.cache <= 0) {
-                      _say(context, 'لا توجد ملفات مؤقتة');
-                    } else {
-                      appCacheMb.value = 0;
-                      _say(context, 'تم مسح الملفات المؤقتة');
-                    }
-                  },
+                  onTap: () => _clearCache(context, u.cache),
                 ),
                 const SizedBox(height: 10),
                 _ActionButton(
@@ -317,6 +329,7 @@ class StorageScreen extends StatelessWidget {
                     onConfirm: () {
                       downloadsStore.removeCompleted();
                       conversionsStore.clearCompleted();
+                      AppStorage.clearCache();
                       appCacheMb.value = 0;
                     },
                     done: 'تم تحرير المساحة',

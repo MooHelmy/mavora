@@ -68,19 +68,25 @@ class _LinkAnalyzeBarState extends State<LinkAnalyzeBar> {
                 child: SizedBox(
                   width: 94,
                   height: double.infinity,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // play triangle stays pointing right (as in the design)
-                      const Icon(
-                        Icons.play_arrow_outlined,
-                        color: Hm.navy,
-                        size: 26,
-                        textDirection: TextDirection.ltr,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          // play triangle stays pointing right (as in the design)
+                          const Icon(
+                            Icons.play_arrow_outlined,
+                            color: Hm.navy,
+                            size: 26,
+                            textDirection: TextDirection.ltr,
+                          ),
+                          const SizedBox(width: 6),
+                          Text('تحليل', style: Hm.ar(17, weight: FontWeight.w700, color: Hm.navy)),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      Text('تحليل', style: Hm.ar(17, weight: FontWeight.w700, color: Hm.navy)),
-                    ],
+                    ),
                   ),
                 ),
               ),

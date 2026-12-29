@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/account_store.dart';
 import '../../core/auth_style.dart';
+import '../notifications/notifications_screen.dart';
 import '../settings/settings_kit.dart' show showLegalSheet;
 import 'widgets/auth_button.dart';
 import 'widgets/auth_scaffold.dart';
@@ -32,6 +34,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   bool _agree = false;
   bool _termsError = false;
+  String? _authError;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -42,12 +46,37 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_busy) return;
+    setState(() => _authError = null);
     final valid = _formKey.currentState!.validate();
     if (!_agree) setState(() => _termsError = true);
-    if (valid && _agree) {
-      widget.onSignedUp();
+    if (!valid || !_agree) return;
+
+    setState(() => _busy = true);
+    final err = await accountStore.signUp(
+      name: _name.text,
+      email: _email.text,
+      password: _password.text,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (err != null) {
+      setState(() => _authError = err);
+      return;
     }
+
+    notificationsStore.add(
+      AppNotification(
+        id: 'welcome-${DateTime.now().millisecondsSinceEpoch}',
+        title: 'أهلًا بك في Mavora',
+        body: 'تم إنشاء حسابك ومنحك 50 رصيد ذكاء اصطناعي مجاني.',
+        time: DateTime.now(),
+        icon: Icons.celebration_rounded,
+        color: const Color(0xFF2F8BFF),
+      ),
+    );
+    widget.onSignedUp();
   }
 
   @override
@@ -141,6 +170,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
             ],
           ),
         ),
+        if (_authError != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Au.error.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Au.error.withValues(alpha: 0.6)),
+            ),
+            child: Text(
+              _authError!,
+              textAlign: TextAlign.center,
+              style: Au.mutedText(13.5).copyWith(color: Au.error),
+            ),
+          ),
+        ],
         const SizedBox(height: 18),
 
         _TermsRow(
@@ -153,7 +198,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ),
         const SizedBox(height: 17),
 
-        AuthButton(label: 'إنشاء الحساب', height: 50, onPressed: _submit),
+        AuthButton(
+          label: _busy ? 'جاري إنشاء الحساب...' : 'إنشاء الحساب',
+          height: 50,
+          onPressed: _busy ? () {} : _submit,
+        ),
         const SizedBox(height: 16),
         AuthSwitchRow(
           text: 'لديك حساب بالفعل؟',

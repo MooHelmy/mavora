@@ -1,13 +1,19 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/app_storage.dart';
+import '../../core/ffmpeg_service.dart';
+import '../../core/service_config.dart';
 import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
 import '../download_flow/widgets/flow_scaffold.dart';
 import '../home/home_style.dart';
+import '../notifications/notifications_screen.dart';
 import 'studio_flow.dart';
 import 'studio_models.dart';
 import 'studio_store.dart';
@@ -80,16 +86,103 @@ class _SubtitleExportScreenState extends State<SubtitleExportScreen> {
     setState(() => _busy = true);
 
     try {
+      final exportsDir = await AppStorage.exportsDir();
+      final safeName = AppStorage.sanitizeFileName(name);
+
       if (_method == ExportMethod.burn) {
-        // (subtitles filter + the font / size / colour chosen above).
-        await Future<void>.delayed(const Duration(milliseconds: 1600));
+        final mediaPath = project.mediaPath;
+        final srtFile = File('${exportsDir.path}${Platform.pathSeparator}$safeName.srt');
+        await srtFile.writeAsString(project.buildSubtitleFile(ExportMethod.srt));
+
+        var burned = false;
+        final outVideo = File('${exportsDir.path}${Platform.pathSeparator}${safeName}_subtitled.mp4');
+
+        // 1. Try on-device FFmpeg subtitle burn-in first.
+        if (FfmpegService.isSupported && mediaPath != null && File(mediaPath).existsSync()) {
+          burned = await FfmpegService.burnSubtitles(
+            videoPath: mediaPath,
+            srtPath: srtFile.path,
+            outputPath: outVideo.path,
+            fontName: _font,
+            sizeLabel: _size,
+            colorLabel: _color,
+          );
+          if (burned && outVideo.existsSync()) {
+            project.exportedPath = outVideo.path;
+            await SharePlus.instance.share(
+              ShareParams(
+                files: [XFile(outVideo.path, mimeType: 'video/mp4')],
+                subject: '${safeName}_subtitled.mp4',
+                sharePositionOrigin: origin,
+              ),
+            );
+          }
+        }
+
+        // 2. Fallback to custom FFmpeg backend if configured.
+        if (!burned && serviceConfig.hasMediaBackend && mediaPath != null && File(mediaPath).existsSync()) {
+          final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+          try {
+            final uri = Uri.parse('${serviceConfig.mediaBackendUrl}/burn-subtitles');
+            final req = await client.postUrl(uri);
+            req.headers.contentType = ContentType.json;
+            req.write(jsonEncode({
+              'filename': project.name,
+              'srt': project.buildSubtitleFile(ExportMethod.srt),
+              'font': _font ?? 'default',
+              'size': _size ?? 'medium',
+              'color': _color ?? 'white',
+            }));
+            final res = await req.close().timeout(const Duration(minutes: 2));
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              final bytes = <int>[];
+              await for (final c in res) {
+                bytes.addAll(c);
+              }
+              await outVideo.writeAsBytes(bytes);
+              burned = true;
+              project.exportedPath = outVideo.path;
+              await SharePlus.instance.share(
+                ShareParams(
+                  files: [XFile(outVideo.path, mimeType: 'video/mp4')],
+                  subject: '${safeName}_subtitled.mp4',
+                  sharePositionOrigin: origin,
+                ),
+              );
+            }
+          } finally {
+            client.close(force: true);
+          }
+        }
+
+        // 3. Fallback to sharing companion SRT file when no video file/FFmpeg is available.
+        if (!burned) {
+          project.exportedPath = srtFile.path;
+          await SharePlus.instance.share(
+            ShareParams(
+              files: [XFile(srtFile.path, mimeType: 'application/x-subrip')],
+              subject: '$name.srt',
+              sharePositionOrigin: origin,
+            ),
+          );
+        }
       } else {
         final srt = _method == ExportMethod.srt;
         final ext = srt ? 'srt' : 'vtt';
+        final content = project.buildSubtitleFile(_method);
 
-        final dir = await Directory.systemTemp.createTemp('mavora_subtitles_');
-        final file = File('${dir.path}${Platform.pathSeparator}$name.$ext');
-        await file.writeAsString(project.buildSubtitleFile(_method));
+        final file = File('${exportsDir.path}${Platform.pathSeparator}$safeName.$ext');
+        await file.writeAsString(content);
+        project.exportedPath = file.path;
+
+        // Also offer system save dialog on supported platforms or share directly.
+        try {
+          await FilePicker.saveFile(
+            dialogTitle: 'حفظ ملف الترجمة',
+            fileName: '$safeName.$ext',
+            bytes: utf8.encode(content),
+          );
+        } catch (_) {}
 
         final result = await SharePlus.instance.share(
           ShareParams(
@@ -105,7 +198,7 @@ class _SubtitleExportScreenState extends State<SubtitleExportScreen> {
         );
 
         if (!mounted) return;
-        if (result.status == ShareResultStatus.dismissed) {
+        if (result.status == ShareResultStatus.dismissed && project.exportedPath == null) {
           setState(() => _busy = false);
           return;
         }
@@ -120,6 +213,16 @@ class _SubtitleExportScreenState extends State<SubtitleExportScreen> {
     if (!mounted) return;
     project.exportedAs = _method;
     studioStore.saveProject(project);
+    notificationsStore.add(
+      AppNotification(
+        id: 'notif-exp-${DateTime.now().millisecondsSinceEpoch}',
+        title: 'تم تصدير الترجمة',
+        body: 'تم تصدير ملف "$name" بنجاح.',
+        time: DateTime.now(),
+        icon: Icons.subtitles_rounded,
+        color: const Color(0xFF1FB58C),
+      ),
+    );
 
     // Export → back to the studio home (the project shows there as exported).
     StudioFlow.backToHome(context);

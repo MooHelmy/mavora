@@ -90,6 +90,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 5),
         _SettingTile(
+          icon: Icons.tune_rounded,
+          title: 'الخدمات والاتصال',
+          subtitle: 'إعدادات التنزيل ومفتاح AI والخادم',
+          onTap: () => ServiceSettingsScreen.open(context),
+        ),
+        const SizedBox(height: 5),
+        _SettingTile(
           icon: Icons.delete_outline_rounded,
           title: 'إدارة الحساب',
           subtitle: 'حذف الحساب أو إيقافه مؤقتاً',

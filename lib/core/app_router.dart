@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mavora/core/account_store.dart';
+import 'package:mavora/core/app_prefs.dart';
+import 'package:mavora/feature/auth/app_lock_screen.dart';
 import 'package:mavora/feature/auth/forgot_password_screen.dart';
 import 'package:mavora/feature/auth/login_screen.dart';
 import 'package:mavora/feature/auth/signup_screen.dart';
@@ -43,11 +46,19 @@ final GoRouter appRouter = GoRouter(
       pageBuilder: (context, state) =>
           _fadePage(state, const _ForgotPasswordPage()),
     ),
+    GoRoute(
+      path: '/lock',
+      pageBuilder: (context, state) => _fadePage(state, const _LockPage()),
+    ),
     GoRoute(path: '/home', builder: (context, state) => const _HomePage()),
     GoRoute(
       path: '/profile',
-      builder: (context, state) =>
-          ProfileScreen(onLogout: () => context.go('/login')),
+      builder: (context, state) => ProfileScreen(
+        onLogout: () {
+          accountStore.logout();
+          context.go('/login');
+        },
+      ),
     ),
     GoRoute(
       path: '/settings',
@@ -88,16 +99,29 @@ class _SplashPage extends StatelessWidget {
   const _SplashPage();
 
   @override
-  Widget build(BuildContext context) =>
-      SplashScreen(onFinished: () => context.go('/onboarding'));
+  Widget build(BuildContext context) => SplashScreen(
+    onFinished: () {
+      if (accountStore.isLoggedIn) {
+        context.go(accountStore.isUnlocked ? '/home' : '/lock');
+      } else if (AppPrefs.onboardingSeen) {
+        context.go('/login');
+      } else {
+        context.go('/onboarding');
+      }
+    },
+  );
 }
 
 class _OnboardingPage extends StatelessWidget {
   const _OnboardingPage();
 
   @override
-  Widget build(BuildContext context) =>
-      OnboardingScreen(onFinished: () => context.go('/login'));
+  Widget build(BuildContext context) => OnboardingScreen(
+    onFinished: () {
+      AppPrefs.onboardingSeen = true;
+      context.go('/login');
+    },
+  );
 }
 
 class _LoginPage extends StatelessWidget {
@@ -126,6 +150,16 @@ class _SignUpPage extends StatelessWidget {
   Widget build(BuildContext context) => SignUpScreen(
     onSignedUp: () => context.go('/home'),
     onLogin: () => context.go('/login'),
+  );
+}
+
+class _LockPage extends StatelessWidget {
+  const _LockPage();
+
+  @override
+  Widget build(BuildContext context) => AppLockScreen(
+    onUnlocked: () => context.go('/home'),
+    onSwitchAccount: () => context.go('/login'),
   );
 }
 

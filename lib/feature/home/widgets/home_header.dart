@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/app_assets.dart';
+import '../../../core/app_theme.dart';
 import '../../download_flow/flow_palette.dart';
 import '../../notifications/notifications_screen.dart';
 import '../home_style.dart';
@@ -37,9 +40,29 @@ class HomeHeader extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  const _RoundIcon(
-                    size: 38,
-                    child: Icon(Icons.person_rounded, color: Hm.blue, size: 24),
+                  ValueListenableBuilder<String?>(
+                    valueListenable: appAvatarPath,
+                    builder: (context, path, _) {
+                      final hasFile = path != null && File(path).existsSync();
+                      return _RoundIcon(
+                        size: 38,
+                        child: hasFile
+                            ? ClipOval(
+                                child: Image.file(
+                                  File(path),
+                                  width: 36,
+                                  height: 36,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Icon(
+                                    Icons.person_rounded,
+                                    color: Hm.blue,
+                                    size: 24,
+                                  ),
+                                ),
+                              )
+                            : const Icon(Icons.person_rounded, color: Hm.blue, size: 24),
+                      );
+                    },
                   ),
                   // online dot
                   Positioned(

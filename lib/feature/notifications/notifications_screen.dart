@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
+import '../../core/app_prefs.dart';
 import '../../core/app_theme.dart';
 import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
@@ -25,40 +28,112 @@ class AppNotification {
   final IconData icon;
   final Color color;
   bool read;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'body': body,
+        'time': time.toIso8601String(),
+        'iconCode': icon.codePoint,
+        'colorValue': color.toARGB32(),
+        'read': read,
+      };
+
+  factory AppNotification.fromJson(Map<String, dynamic> j) {
+    final code = j['iconCode'] as int?;
+    return AppNotification(
+      id: j['id'] as String? ?? 'n',
+      title: j['title'] as String? ?? '',
+      body: j['body'] as String? ?? '',
+      time: DateTime.tryParse(j['time'] as String? ?? '') ?? DateTime.now(),
+      icon: _iconFromCode(code),
+      color: Color(j['colorValue'] as int? ?? 0xFF3B8DF8),
+      read: j['read'] as bool? ?? false,
+    );
+  }
+
+  static IconData _iconFromCode(int? code) {
+    const known = [
+      Icons.file_download_done_rounded,
+      Icons.subtitles_rounded,
+      Icons.waving_hand_rounded,
+      Icons.celebration_rounded,
+      Icons.workspace_premium_rounded,
+      Icons.card_giftcard_rounded,
+      Icons.info_outline_rounded,
+      Icons.error_outline_rounded,
+      Icons.loop_rounded,
+      Icons.notifications_none_rounded,
+    ];
+    for (final ic in known) {
+      if (ic.codePoint == code) return ic;
+    }
+    return Icons.notifications_none_rounded;
+  }
 }
 
-/// In-memory notifications.
-/// (call [add] when something happens, e.g. a download or translation ends).
+/// Persistent notifications store.
 class NotificationsStore extends ChangeNotifier {
+  static const _kStoreKey = 'notifications_items_v1';
+  bool _loaded = false;
+
   NotificationsStore() {
+    _seedDefaults();
+  }
+
+  void _seedDefaults() {
     final now = DateTime.now();
-    _items.addAll([
-      AppNotification(
-        id: 'n1',
-        title: 'اكتمل التنزيل',
-        body: 'تم تحميل "رحلة إلى الطبيعة" بنجاح.',
-        time: now.subtract(const Duration(minutes: 10)),
-        icon: Icons.file_download_done_rounded,
-        color: const Color(0xFF3B8DF8),
-      ),
-      AppNotification(
-        id: 'n2',
-        title: 'الترجمة جاهزة',
-        body: 'تم إنشاء ترجمة مشروعك، راجعها وصدّرها.',
-        time: now.subtract(const Duration(hours: 1)),
-        icon: Icons.subtitles_rounded,
-        color: const Color(0xFF7C5CFF),
-      ),
-      AppNotification(
-        id: 'n3',
-        title: 'مرحبًا بك في Mavora',
-        body: 'حمّل وحوّل وترجم وسائطك من مكان واحد.',
-        time: now.subtract(const Duration(days: 1)),
-        icon: Icons.waving_hand_rounded,
-        color: const Color(0xFF1FB6D5),
-        read: true,
-      ),
-    ]);
+    _items
+      ..clear()
+      ..addAll([
+        AppNotification(
+          id: 'n1',
+          title: 'اكتمل التنزيل',
+          body: 'تم تحميل "رحلة إلى الطبيعة" بنجاح.',
+          time: now.subtract(const Duration(minutes: 10)),
+          icon: Icons.file_download_done_rounded,
+          color: const Color(0xFF3B8DF8),
+        ),
+        AppNotification(
+          id: 'n2',
+          title: 'الترجمة جاهزة',
+          body: 'تم إنشاء ترجمة مشروعك، راجعها وصدّرها.',
+          time: now.subtract(const Duration(hours: 1)),
+          icon: Icons.subtitles_rounded,
+          color: const Color(0xFF7C5CFF),
+        ),
+        AppNotification(
+          id: 'n3',
+          title: 'مرحبًا بك في Mavora',
+          body: 'حمّل وحوّل وترجم وسائطك من مكان واحد.',
+          time: now.subtract(const Duration(days: 1)),
+          icon: Icons.waving_hand_rounded,
+          color: const Color(0xFF1FB6D5),
+          read: true,
+        ),
+      ]);
+  }
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    final raw = AppPrefs.getString(_kStoreKey);
+    if (raw == null || raw.isEmpty) {
+      _persist();
+      return;
+    }
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      _items.clear();
+      for (final item in list) {
+        if (item is Map<String, dynamic>) {
+          _items.add(AppNotification.fromJson(item));
+        }
+      }
+      notifyListeners();
+    } catch (_) {
+      _seedDefaults();
+    }
   }
 
   final List<AppNotification> _items = [];
@@ -68,6 +143,7 @@ class NotificationsStore extends ChangeNotifier {
 
   void add(AppNotification n) {
     _items.insert(0, n);
+    _persist();
     notifyListeners();
   }
 
@@ -75,6 +151,7 @@ class NotificationsStore extends ChangeNotifier {
     for (final n in _items) {
       if (n.id == id && !n.read) {
         n.read = true;
+        _persist();
         notifyListeners();
       }
     }
@@ -84,17 +161,27 @@ class NotificationsStore extends ChangeNotifier {
     for (final n in _items) {
       n.read = true;
     }
+    _persist();
     notifyListeners();
   }
 
   void remove(String id) {
     _items.removeWhere((e) => e.id == id);
+    _persist();
     notifyListeners();
   }
 
   void clear() {
     _items.clear();
+    _persist();
     notifyListeners();
+  }
+
+  void _persist() {
+    if (!_loaded) return;
+    try {
+      AppPrefs.setString(_kStoreKey, jsonEncode(_items.map((e) => e.toJson()).toList()));
+    } catch (_) {}
   }
 }
 

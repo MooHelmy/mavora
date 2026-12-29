@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/account_store.dart';
 import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
 import '../download_flow/widgets/flow_scaffold.dart';
+import '../downloads/download_item.dart' show dateAr;
 import '../home/home_style.dart';
+import '../notifications/notifications_screen.dart';
 import '../studio/studio_store.dart';
 import 'plans_screen.dart';
 import 'profile_screen.dart' show CrownIcon;
@@ -12,27 +15,27 @@ import 'profile_screen.dart' show CrownIcon;
 class CreditsScreen extends StatelessWidget {
   const CreditsScreen({
     super.key,
-    this.consumption = 'متوسط',
-    this.lastUser = 'الأخير',
-    this.expiry = '25 ديسمبر 2026',
+    this.consumption,
+    this.lastUser,
+    this.expiry,
   });
 
-  // demo values: pass the real ones from your API
-  final String consumption;
-  final String lastUser;
-  final String expiry;
+  final String? consumption;
+  final String? lastUser;
+  final String? expiry;
+
+  Future<void> _openRewards(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => const _RewardsSheet(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = FlowPalette.of(context);
     final dark = p.isDark;
-
-    void soon([String message = 'قريبًا']) => ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Directionality(textDirection: TextDirection.rtl, child: Text(message)),
-      ));
 
     BoxDecoration box(Color fill, Color border, {Gradient? gradient}) => BoxDecoration(
           color: fill,
@@ -47,143 +50,269 @@ class CreditsScreen extends StatelessWidget {
           color: dark ? const Color(0xFF2A3D5C) : const Color(0xFFD9E6F8),
         );
 
-    return FlowScaffold(
-      trailing: FlowTrailing.bell,
-      plainHeader: true,
-      headerGap: 20,
-      background: ColoredBox(color: dark ? const Color(0xFF0F1A2A) : const Color(0xFFF7F9FE)),
-      children: [
-        Text(
-          'رصيد الذكاء الاصطناعي',
-          textAlign: TextAlign.center,
-          style: Hm.ar(23, weight: FontWeight.w700, color: p.text, height: 1.3),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'استخدم رصيدك لإنجاز المزيد مع ميزات الذكاء الاصطناعي',
-          textAlign: TextAlign.center,
-          style: Hm.ar(13.5, color: p.textSecondary, height: 1.5),
-        ),
-        const SizedBox(height: 20),
+    return ListenableBuilder(
+      listenable: Listenable.merge([accountStore, studioStore]),
+      builder: (context, _) {
+        final effectiveConsumption = consumption ?? accountStore.consumptionLabel;
+        final effectiveUsed = lastUser ?? '${accountStore.usedCredits} نقطة';
+        final effectiveExpiry = expiry ?? dateAr(accountStore.subscription.renewalDate);
+        final credits = studioStore.credits ?? accountStore.credits;
 
-        // ── balance ──
-        Container(
-          height: 122,
-          decoration: box(
-            p.card,
-            dark ? const Color(0xFF2C4C7E) : const Color(0xFFCFE0FA),
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: dark
-                  ? const [Color(0xFF1E3660), Color(0xFF15233D)]
-                  : const [Color(0xFFD9E8FE), Color(0xFFE8F1FE)],
+        return FlowScaffold(
+          trailing: FlowTrailing.bell,
+          plainHeader: true,
+          headerGap: 20,
+          background: ColoredBox(color: dark ? const Color(0xFF0F1A2A) : const Color(0xFFF7F9FE)),
+          children: [
+            Text(
+              'رصيد الذكاء الاصطناعي',
+              textAlign: TextAlign.center,
+              style: Hm.ar(23, weight: FontWeight.w700, color: p.text, height: 1.3),
             ),
-          ),
-          child: Row(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 22),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+            const SizedBox(height: 6),
+            Text(
+              'استخدم رصيدك لإنجاز المزيد مع ميزات الذكاء الاصطناعي',
+              textAlign: TextAlign.center,
+              style: Hm.ar(13.5, color: p.textSecondary, height: 1.5),
+            ),
+            const SizedBox(height: 20),
+
+            // ── balance ──
+            Container(
+              height: 122,
+              decoration: box(
+                p.card,
+                dark ? const Color(0xFF2C4C7E) : const Color(0xFFCFE0FA),
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: dark
+                      ? const [Color(0xFF1E3660), Color(0xFF15233D)]
+                      : const [Color(0xFFD9E8FE), Color(0xFFE8F1FE)],
+                ),
+              ),
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 22),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.diamond_rounded, color: Color(0xFF2F8BFF), size: 30),
-                        const SizedBox(width: 10),
-                        ListenableBuilder(
-                          listenable: studioStore,
-                          builder: (_, _) => Text(
-                            '${studioStore.credits ?? '...'}',
-                            style: Hm.latin(40, weight: FontWeight.w800, color: p.text, height: 1.2),
-                          ),
+                        Row(
+                          children: [
+                            const Icon(Icons.diamond_rounded, color: Color(0xFF2F8BFF), size: 30),
+                            const SizedBox(width: 10),
+                            Text(
+                              '$credits',
+                              style: Hm.latin(40, weight: FontWeight.w800, color: p.text, height: 1.2),
+                            ),
+                          ],
                         ),
+                        Text('رصيد متاح', style: Hm.ar(17, color: p.text, height: 1.6)),
                       ],
                     ),
-                    Text('رصيد متاح', style: Hm.ar(17, color: p.text, height: 1.6)),
-                  ],
-                ),
-              ),
-              const Expanded(
-                child: Center(
-                  child: FittedBox(fit: BoxFit.scaleDown, child: _AiArt()),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 19),
-
-        // ── details ──
-        Container(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
-          decoration: box(
-            dark ? const Color(0xFF152032) : const Color(0xFFFAFCFF),
-            dark ? const Color(0xFF233552) : const Color(0xFFDCE8FA),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: Text('تفاصيل الرصيد', style: Hm.ar(16, weight: FontWeight.w700, color: p.text)),
-              ),
-              const SizedBox(height: 10),
-              // RTL: first = right
-              Row(
-                children: [
-                  Expanded(child: _Stat(Icon(Icons.bolt_rounded, color: p.accent, size: 28), 'معدل الاستهلاك', consumption)),
-                  divider(),
-                  Expanded(child: _Stat(CustomPaint(size: const Size(24, 26), painter: _CoinsPainter(p.accent)), 'المستخدم', lastUser)),
-                  divider(),
-                  Expanded(child: _Stat(Icon(Icons.calendar_month_rounded, color: p.accent, size: 27), 'تاريخ الانتهاء', expiry)),
+                  ),
+                  const Expanded(
+                    child: Center(
+                      child: FittedBox(fit: BoxFit.scaleDown, child: _AiArt()),
+                    ),
+                  ),
                 ],
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
+            ),
+            const SizedBox(height: 19),
 
-        // ── get more ──
-        Text('كيفية الحصول على المزيد؟', style: Hm.ar(17, weight: FontWeight.w700, color: p.text)),
-        const SizedBox(height: 8),
-        _Option(
-          icon: const CrownIcon(size: 26),
-          tint: dark ? const Color(0xFF1A3A66) : const Color(0xFFD6EAFF),
-          title: 'الترقية إلى الباقة المميزة',
-          onTap: () => PlansScreen.open(context),
-        ),
-        const SizedBox(height: 6),
-        _Option(
-          icon: Icon(Icons.card_giftcard_rounded,
-              color: dark ? const Color(0xFFC9A6FF) : const Color(0xFF7C4DFF), size: 26),
-          tint: dark ? const Color(0xFF302752) : const Color(0xFFE9DFFF),
-          title: 'مكافآت وأنشطة خاصة',
-          onTap: soon,
-        ),
-        const SizedBox(height: 18),
-
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          decoration: box(
-            dark ? const Color(0xFF15233A) : const Color(0xFFDCEBFE),
-            dark ? const Color(0xFF263C60) : const Color(0xFFD3E4FC),
-          ),
-          child: Row(
-            children: [
-              Icon(dark ? Icons.info_outline_rounded : Icons.info_rounded, color: p.accent, size: 38),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  'يمكنك استخدام رصيد الذكاء الاصطناعي في\nميزات مثل الترجمة الذكية وإنشاء الترجمات.',
-                  style: Hm.ar(13, color: p.text, height: 1.7),
-                ),
+            // ── details ──
+            Container(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
+              decoration: box(
+                dark ? const Color(0xFF152032) : const Color(0xFFFAFCFF),
+                dark ? const Color(0xFF233552) : const Color(0xFFDCE8FA),
               ),
-            ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text('تفاصيل الرصيد', style: Hm.ar(16, weight: FontWeight.w700, color: p.text)),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: _Stat(Icon(Icons.bolt_rounded, color: p.accent, size: 28), 'معدل الاستهلاك', effectiveConsumption)),
+                      divider(),
+                      Expanded(child: _Stat(CustomPaint(size: const Size(24, 26), painter: _CoinsPainter(p.accent)), 'المستخدم', effectiveUsed)),
+                      divider(),
+                      Expanded(child: _Stat(Icon(Icons.calendar_month_rounded, color: p.accent, size: 27), 'تاريخ التجديد', effectiveExpiry)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            // ── get more ──
+            Text('كيفية الحصول على المزيد؟', style: Hm.ar(17, weight: FontWeight.w700, color: p.text)),
+            const SizedBox(height: 8),
+            _Option(
+              icon: const CrownIcon(size: 26),
+              tint: dark ? const Color(0xFF1A3A66) : const Color(0xFFD6EAFF),
+              title: 'الترقية إلى الباقة المميزة',
+              onTap: () => PlansScreen.open(context),
+            ),
+            const SizedBox(height: 6),
+            _Option(
+              icon: Icon(Icons.card_giftcard_rounded,
+                  color: dark ? const Color(0xFFC9A6FF) : const Color(0xFF7C4DFF), size: 26),
+              tint: dark ? const Color(0xFF302752) : const Color(0xFFE9DFFF),
+              title: 'مكافآت وأنشطة خاصة',
+              onTap: () => _openRewards(context),
+            ),
+            const SizedBox(height: 18),
+
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              decoration: box(
+                dark ? const Color(0xFF15233A) : const Color(0xFFDCEBFE),
+                dark ? const Color(0xFF263C60) : const Color(0xFFD3E4FC),
+              ),
+              child: Row(
+                children: [
+                  Icon(dark ? Icons.info_outline_rounded : Icons.info_rounded, color: p.accent, size: 38),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      'يمكنك استخدام رصيد الذكاء الاصطناعي في\nميزات مثل الترجمة الذكية وإنشاء الترجمات.',
+                      style: Hm.ar(13, color: p.text, height: 1.7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RewardsSheet extends StatelessWidget {
+  const _RewardsSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = FlowPalette.of(context);
+    return ListenableBuilder(
+      listenable: accountStore,
+      builder: (context, _) {
+        final canClaim = accountStore.canClaimDailyReward;
+        final wait = accountStore.timeUntilNextReward;
+        final hours = wait.inHours;
+        final mins = wait.inMinutes.remainder(60);
+
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Container(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(context).padding.bottom + 24),
+            decoration: BoxDecoration(
+              color: p.isDark ? const Color(0xFF0E1A30) : Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+              border: Border.all(color: p.cardBorder, width: 1.2),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: p.radioIdle.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text('المكافآت اليومية', style: Hm.ar(20, weight: FontWeight.w700, color: p.text)),
+                const SizedBox(height: 6),
+                Text(
+                  'احصل على رصيد مجاني يوميًا لاستخدامه في استوديو الترجمة بالذكاء الاصطناعي.',
+                  style: Hm.ar(14, color: p.textSecondary, height: 1.5),
+                ),
+                const SizedBox(height: 16),
+                FlowCard(
+                  radius: 18,
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF7C4DFF).withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(Icons.card_giftcard_rounded, color: Color(0xFF7C4DFF), size: 26),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('مكافأة الدخول اليومي', style: Hm.ar(15.5, weight: FontWeight.w700, color: p.text)),
+                            Text(
+                              canClaim
+                                  ? '+15 نقطة رصيد متاحة الآن'
+                                  : 'متاح مجددًا بعد $hours س و $mins د',
+                              style: Hm.ar(13, color: p.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FlowPrimaryButton(
+                  label: canClaim ? 'استلام 15 نقطة الآن' : 'تم الاستلام اليوم',
+                  icon: Icons.auto_awesome_rounded,
+                  onPressed: canClaim
+                      ? () {
+                          final added = accountStore.claimDailyReward(amount: 15);
+                          if (added > 0) {
+                            notificationsStore.add(
+                              AppNotification(
+                                id: 'reward-${DateTime.now().millisecondsSinceEpoch}',
+                                title: 'مكافأة يومية',
+                                body: 'تمت إضافة $added نقطة إلى رصيد الذكاء الاصطناعي.',
+                                time: DateTime.now(),
+                                icon: Icons.card_giftcard_rounded,
+                                color: const Color(0xFF7C4DFF),
+                              ),
+                            );
+                            Navigator.of(context).pop();
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  content: Directionality(
+                                    textDirection: TextDirection.rtl,
+                                    child: Text('تمت إضافة $added نقطة إلى رصيدك!'),
+                                  ),
+                                ),
+                              );
+                          }
+                        }
+                      : null,
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }

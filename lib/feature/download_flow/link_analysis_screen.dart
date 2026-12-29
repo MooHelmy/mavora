@@ -17,7 +17,7 @@ class LinkAnalysisScreen extends StatefulWidget {
     this.mode = FlowMode.quick,
     this.initialUrl,
     this.autoAnalyze = false,
-    this.service = const FakeMediaAnalysisService(),
+    this.service = const RealMediaAnalysisService(),
   });
 
   final FlowMode mode;

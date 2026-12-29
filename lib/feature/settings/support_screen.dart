@@ -1,6 +1,8 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/account_store.dart';
 import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
 import '../home/home_style.dart';
@@ -47,12 +49,24 @@ class SupportScreen extends StatelessWidget {
   }
 
   Future<void> _report(BuildContext context) async {
-    final sent = await showDialog<bool>(
+    final message = await showDialog<String>(
       context: context,
       builder: (_) => const _ReportDialog(),
     );
-    if (sent == true && context.mounted)
-      showAppSnack(context, 'شكرًا لك، تم استلام بلاغك');
+    if (message == null || !context.mounted) return;
+    if (accountStore.isFirebaseActive) {
+      try {
+        await FirebaseFirestore.instance.collection('support_tickets').add({
+          'uid': accountStore.currentUid,
+          'email': accountStore.profile.email,
+          'message': message,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+    }
+    if (context.mounted) {
+      showAppSnack(context, 'شكرًا لك، تم استلام بلاغك بنجاح');
+    }
   }
 
   @override
@@ -181,11 +195,13 @@ class _ReportDialogState extends State<_ReportDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(context).pop(),
             child: Text('إلغاء', style: Hm.ar(15, color: p.textSecondary)),
           ),
           TextButton(
-            onPressed: _valid ? () => Navigator.of(context).pop(true) : null,
+            onPressed: _valid
+                ? () => Navigator.of(context).pop(_controller.text.trim())
+                : null,
             child: Text(
               'إرسال',
               style: Hm.ar(

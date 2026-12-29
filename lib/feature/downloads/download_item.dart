@@ -16,6 +16,12 @@ class DownloadItem {
     this.thumbnailUrl,
     this.thumb = ThumbStyle.coast,
     this.isDemo = false,
+    this.sourceUrl,
+    this.streamUrl,
+    this.localPath,
+    this.errorMessage,
+    this.completedAt,
+    this.isExampleDemo = false,
   });
 
   final String id;
@@ -24,13 +30,19 @@ class DownloadItem {
 
   /// "1080p" / "720p" / "MP3 320 kbps"
   final String qualityLabel;
-  final double sizeMb;
+  double sizeMb;
   final DateTime createdAt;
   final String? thumbnailUrl;
   final ThumbStyle thumb;
 
   /// Seed data shown in the design; kept out of the Home "recent" list.
   final bool isDemo;
+  final bool isExampleDemo;
+
+  final String? sourceUrl;
+  final String? streamUrl;
+  String? localPath;
+  String? errorMessage;
 
   double progress;
   DownloadStatus status;
@@ -43,7 +55,7 @@ class DownloadItem {
 
   String get sizeText => '${sizeMb.toStringAsFixed(1)} MB';
 
-  String get fileName => '${title.replaceAll(' ', '_')}.${isAudio ? 'mp3' : 'mp4'}';
+  String get fileName => '${title.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_')}.${isAudio ? 'mp3' : 'mp4'}';
 
   bool get isActiveTab =>
       status == DownloadStatus.downloading ||
@@ -59,6 +71,55 @@ class DownloadItem {
         DownloadStatus.completed => 'اكتمل التنزيل',
         DownloadStatus.failed => 'فشل التنزيل',
       };
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'kind': kind.name,
+        'qualityLabel': qualityLabel,
+        'sizeMb': sizeMb,
+        'createdAt': createdAt.toIso8601String(),
+        'thumbnailUrl': thumbnailUrl,
+        'thumb': thumb.name,
+        'isDemo': isDemo,
+        'isExampleDemo': isExampleDemo,
+        'sourceUrl': sourceUrl,
+        'streamUrl': streamUrl,
+        'localPath': localPath,
+        'errorMessage': errorMessage,
+        'progress': progress,
+        'status': status.name,
+        'completedAt': completedAt?.toIso8601String(),
+      };
+
+  factory DownloadItem.fromJson(Map<String, dynamic> j) => DownloadItem(
+        id: j['id'] as String? ?? 'dl-0',
+        title: j['title'] as String? ?? 'ملف وسائط',
+        kind: MediaKind.values.firstWhere(
+          (k) => k.name == j['kind'],
+          orElse: () => MediaKind.video,
+        ),
+        qualityLabel: j['qualityLabel'] as String? ?? '1080p',
+        sizeMb: (j['sizeMb'] as num?)?.toDouble() ?? 10.0,
+        createdAt: DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
+        thumbnailUrl: j['thumbnailUrl'] as String?,
+        thumb: ThumbStyle.values.firstWhere(
+          (t) => t.name == j['thumb'],
+          orElse: () => ThumbStyle.coast,
+        ),
+        isDemo: j['isDemo'] as bool? ?? false,
+        isExampleDemo: j['isExampleDemo'] as bool? ?? false,
+        sourceUrl: j['sourceUrl'] as String?,
+        streamUrl: j['streamUrl'] as String?,
+        localPath: j['localPath'] as String?,
+        errorMessage: j['errorMessage'] as String?,
+        progress: (j['progress'] as num?)?.toDouble() ?? 0,
+        status: DownloadStatus.values.firstWhere(
+          (s) => s.name == j['status'],
+          orElse: () => DownloadStatus.paused,
+        ),
+        completedAt: DateTime.tryParse(j['completedAt'] as String? ?? ''),
+      );
 }
 
 /// "الآن" / "قبل 5 دقائق" / "قبل ساعة" ...

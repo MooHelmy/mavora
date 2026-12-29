@@ -16,6 +16,7 @@ class MediaThumbnail extends StatelessWidget {
     this.durationAlignment = Alignment.bottomRight,
     this.style = ThumbStyle.coast,
     this.showPlay = true,
+    this.onPlay,
   });
 
   final String? imageUrl;
@@ -25,6 +26,7 @@ class MediaThumbnail extends StatelessWidget {
   final Alignment durationAlignment;
   final ThumbStyle style;
   final bool showPlay;
+  final VoidCallback? onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +57,15 @@ class MediaThumbnail extends StatelessWidget {
               errorBuilder: (_, _, _) => placeholder,
               loadingBuilder: (_, child, progress) => progress == null ? child : placeholder,
             ),
-          if (showPlay) Center(child: PlayDisc(size: playSize)),
+          if (showPlay)
+            Center(
+              child: onPlay == null
+                  ? PlayDisc(size: playSize)
+                  : GestureDetector(
+                      onTap: onPlay,
+                      child: PlayDisc(size: playSize),
+                    ),
+            ),
           if (duration != null)
             Align(
               alignment: durationAlignment,

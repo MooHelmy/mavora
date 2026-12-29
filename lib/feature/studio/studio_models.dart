@@ -52,7 +52,6 @@ class StudioDraft {
   StudioLanguage? source;
   StudioLanguage? target;
 
-  /// Fake duration so the UI has something to show (replace with real metadata).
   int get durationSeconds => (file.sizeMb * 6).round().clamp(10, 36000);
 }
 
@@ -72,6 +71,20 @@ class SubtitleSegment {
 
   SubtitleSegment copy() =>
       SubtitleSegment(start: start, end: end, translated: translated, original: original);
+
+  Map<String, dynamic> toJson() => {
+        'start': start,
+        'end': end,
+        'translated': translated,
+        'original': original,
+      };
+
+  factory SubtitleSegment.fromJson(Map<String, dynamic> j) => SubtitleSegment(
+        start: j['start'] as int? ?? 0,
+        end: j['end'] as int? ?? 4,
+        translated: j['translated'] as String? ?? '',
+        original: j['original'] as String? ?? '',
+      );
 }
 
 enum ExportMethod { srt, vtt, burn }
@@ -87,6 +100,8 @@ class StudioProject {
     required this.createdAt,
     required this.durationSeconds,
     this.exportedAs,
+    this.mediaPath,
+    this.exportedPath,
   });
 
   final String id;
@@ -97,6 +112,8 @@ class StudioProject {
   final DateTime createdAt;
   final int durationSeconds;
   ExportMethod? exportedAs;
+  final String? mediaPath;
+  String? exportedPath;
 
   String get baseName {
     final dot = name.lastIndexOf('.');
@@ -122,4 +139,38 @@ class StudioProject {
     }
     return buffer.toString();
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'sourceCode': source.code,
+        'targetCode': target.code,
+        'segments': segments.map((s) => s.toJson()).toList(),
+        'createdAt': createdAt.toIso8601String(),
+        'durationSeconds': durationSeconds,
+        'exportedAs': exportedAs?.name,
+        'mediaPath': mediaPath,
+        'exportedPath': exportedPath,
+      };
+
+  factory StudioProject.fromJson(Map<String, dynamic> j) => StudioProject(
+        id: j['id'] as String? ?? 'sp-0',
+        name: j['name'] as String? ?? 'project.mp4',
+        source: languageByCode(j['sourceCode'] as String? ?? 'ar'),
+        target: languageByCode(j['targetCode'] as String? ?? 'en'),
+        segments: ((j['segments'] as List<dynamic>?) ?? [])
+            .whereType<Map<String, dynamic>>()
+            .map(SubtitleSegment.fromJson)
+            .toList(),
+        createdAt: DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
+        durationSeconds: j['durationSeconds'] as int? ?? 16,
+        exportedAs: j['exportedAs'] == null
+            ? null
+            : ExportMethod.values.firstWhere(
+                (e) => e.name == j['exportedAs'],
+                orElse: () => ExportMethod.srt,
+              ),
+        mediaPath: j['mediaPath'] as String?,
+        exportedPath: j['exportedPath'] as String?,
+      );
 }

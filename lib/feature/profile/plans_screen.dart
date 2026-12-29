@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/account_store.dart';
 import '../download_flow/flow_palette.dart';
+import '../download_flow/widgets/flow_controls.dart';
 import '../download_flow/widgets/flow_scaffold.dart' show FlowLogo;
 import '../home/home_style.dart';
+import '../notifications/notifications_screen.dart';
 import 'profile_screen.dart' show CrownIcon;
 import 'widgets/profile_avatar.dart';
 
@@ -11,36 +14,40 @@ const _purple = Color(0xFF7C5CFF);
 
 class _Plan {
   const _Plan(
+    this.id,
     this.name,
     this.monthly,
     this.yearly,
+    this.bonusCredits,
     this.accent,
     this.features, {
     this.noStudio = false,
   });
 
+  final String id;
   final String name;
   final String monthly; // price per month when billed monthly
-  final String yearly; // price per month when billed yearly
+  final String yearly; // price per month when billed yearly (50% off)
+  final int bonusCredits;
   final Color accent;
   final List<String> features;
   final bool noStudio;
 }
 
 const _plans = [
-  _Plan('الباقة الأساسية', r'$4.99', r'$4.99', Color(0xFF1FB6D5), [
+  _Plan('basic', 'الباقة الأساسية', r'$4.99', r'$2.49', 100, Color(0xFF1FB6D5), [
     'تحويل حتى 5 ملفات',
     'دقة قياسية (HD)',
     'دعم محدود',
     'AI Subtitle Studio',
   ], noStudio: true),
-  _Plan('الباقة المميزة', r'$9.99', r'$9.99', _blue, [
+  _Plan('premium', 'الباقة المميزة', r'$9.99', r'$4.99', 500, _blue, [
     'تحويل حتى 50 ملف',
     'دقة عالية (Full HD)',
     'دعم أولوية',
     'AI Subtitle Studio',
   ]),
-  _Plan('الباقة الاحترافية', r'$19.99', r'$19.99', _purple, [
+  _Plan('pro', 'الباقة الاحترافية', r'$19.99', r'$9.99', 1500, _purple, [
     'تحويل غير محدود',
     'دقة \u200E4K + HDR',
     'دعم أولوية مميز',
@@ -63,17 +70,52 @@ class PlansScreen extends StatefulWidget {
 class _PlansScreenState extends State<PlansScreen> {
   bool _yearly = true;
 
-  void _choose(_Plan plan) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          '${plan.name}: الدفع قريبًا',
-          textDirection: TextDirection.rtl,
-        ),
+  Future<void> _choose(_Plan plan) async {
+    final price = _yearly ? plan.yearly : plan.monthly;
+    final confirmed = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _CheckoutSheet(
+        plan: plan,
+        price: price,
+        yearly: _yearly,
       ),
     );
+    if (confirmed == null || !mounted) return;
+
+    accountStore.activateSubscription(
+      planId: plan.id,
+      planName: plan.name,
+      isYearly: _yearly,
+      paymentMethod: confirmed,
+      features: plan.features,
+      bonusCredits: plan.bonusCredits,
+    );
+    notificationsStore.add(
+      AppNotification(
+        id: 'sub-${DateTime.now().millisecondsSinceEpoch}',
+        title: 'تم تفعيل الاشتراك',
+        body: 'تمت ترقيتك إلى ${plan.name} وإضافة ${plan.bonusCredits} رصيد AI.',
+        time: DateTime.now(),
+        icon: Icons.workspace_premium_rounded,
+        color: plan.accent,
+      ),
+    );
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'تم تفعيل ${plan.name} بنجاح (+${plan.bonusCredits} رصيد AI)',
+            textDirection: TextDirection.rtl,
+          ),
+        ),
+      );
+    Navigator.of(context).maybePop();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -686,4 +728,113 @@ class _HeroPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_HeroPainter old) => false;
+}
+
+class _CheckoutSheet extends StatefulWidget {
+  const _CheckoutSheet({
+    required this.plan,
+    required this.price,
+    required this.yearly,
+  });
+
+  final _Plan plan;
+  final String price;
+  final bool yearly;
+
+  @override
+  State<_CheckoutSheet> createState() => _CheckoutSheetState();
+}
+
+class _CheckoutSheetState extends State<_CheckoutSheet> {
+  static const _methods = ['VISA •••• 4242', 'Mastercard •••• 8821', 'Apple Pay / Google Pay'];
+  String _selectedMethod = _methods.first;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = FlowPalette.of(context);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(20, 14, 20, MediaQuery.of(context).padding.bottom + 24),
+        decoration: BoxDecoration(
+          color: p.isDark ? const Color(0xFF0E1A30) : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          border: Border.all(color: p.cardBorder, width: 1.2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: p.radioIdle.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('تأكيد الاشتراك', style: Hm.ar(20, weight: FontWeight.w700, color: p.text)),
+            const SizedBox(height: 10),
+            FlowCard(
+              radius: 16,
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.plan.name, style: Hm.ar(16.5, weight: FontWeight.w700, color: p.text)),
+                        Text(
+                          '${widget.yearly ? 'فوترة سنوية' : 'فوترة شهرية'} • +${widget.plan.bonusCredits} رصيد AI',
+                          style: Hm.ar(13, color: p.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '${widget.price}/شهر',
+                    textDirection: TextDirection.ltr,
+                    style: Hm.latin(17, weight: FontWeight.w700, color: widget.plan.accent),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('وسيلة الدفع', style: Hm.ar(15, weight: FontWeight.w700, color: p.text)),
+            const SizedBox(height: 8),
+            for (final m in _methods) ...[
+              FlowCard(
+                radius: 14,
+                height: 48,
+                selected: _selectedMethod == m,
+                onTap: () => setState(() => _selectedMethod = m),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Icon(Icons.credit_card_rounded, color: p.accent, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(m, style: Hm.latin(14.5, weight: FontWeight.w500, color: p.text)),
+                    ),
+                    FlowRadio(selected: _selectedMethod == m),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            const SizedBox(height: 10),
+            FlowPrimaryButton(
+              label: 'تفعيل الاشتراك الآن',
+              icon: Icons.verified_rounded,
+              onPressed: () => Navigator.of(context).pop(_selectedMethod),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

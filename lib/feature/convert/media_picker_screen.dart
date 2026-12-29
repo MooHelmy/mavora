@@ -15,7 +15,7 @@ class MediaPickerScreen extends StatefulWidget {
   const MediaPickerScreen({
     super.key,
     this.preset = ConvertPreset.any,
-    this.service = const FakeMediaPickerService(),
+    this.service = const RealMediaPickerService(),
     this.showPermissionAlert = false,
   });
 

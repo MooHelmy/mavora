@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../download_flow/flow_palette.dart';
 import '../download_flow/widgets/flow_controls.dart';
 import '../download_flow/widgets/flow_scaffold.dart';
 import '../home/home_style.dart';
+import '../player/media_player_screen.dart';
 import 'download_item.dart';
 import 'downloads_store.dart';
 import 'widgets/download_thumb.dart';
@@ -101,6 +105,34 @@ class _Body extends StatelessWidget {
     final isDone = s == DownloadStatus.completed;
     final isFailed = s == DownloadStatus.failed;
 
+    void openPlayer() {
+      MediaPlayerScreen.open(
+        context,
+        title: item.title,
+        localPath: item.localPath,
+        networkUrl: item.streamUrl,
+        isAudio: item.isAudio,
+      );
+    }
+
+    Future<void> shareFile() async {
+      final box = context.findRenderObject() as RenderBox?;
+      final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+      final path = item.localPath;
+      if (path != null && File(path).existsSync()) {
+        await SharePlus.instance.share(
+          ShareParams(files: [XFile(path)], text: item.title, sharePositionOrigin: origin),
+        );
+        return;
+      }
+      await SharePlus.instance.share(
+        ShareParams(
+          text: item.sourceUrl ?? '${item.title} (${item.chipLabel})',
+          sharePositionOrigin: origin,
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -109,7 +141,13 @@ class _Body extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: SizedBox(
             height: 174,
-            child: DownloadThumb(item: item, radius: 20, showPlay: true, playSize: 66),
+            child: DownloadThumb(
+              item: item,
+              radius: 20,
+              showPlay: true,
+              playSize: 66,
+              onPlay: openPlayer,
+            ),
           ),
         ),
         const SizedBox(height: 14),
@@ -125,9 +163,43 @@ class _Body extends StatelessWidget {
         _InfoCard(item: item),
         const SizedBox(height: 13),
         _ProgressCard(item: item),
+        if (isFailed && item.errorMessage != null) ...[
+          const SizedBox(height: 10),
+          FlowCard(
+            radius: 14,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Text(
+              item.errorMessage!,
+              style: Hm.ar(13, color: const Color(0xFFE5303F), height: 1.5),
+            ),
+          ),
+        ],
         const SizedBox(height: 15),
 
         // actions
+        if (isDone) ...[
+          Row(
+            children: [
+              Expanded(
+                child: _ActionButton(
+                  label: 'تشغيل الملف',
+                  icon: Icons.play_arrow_rounded,
+                  tone: _Tone.primary,
+                  onTap: openPlayer,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: _ActionButton(
+                  label: 'مشاركة',
+                  icon: Icons.share_outlined,
+                  tone: _Tone.primary,
+                  onTap: shareFile,
+                ),
+              ),
+            ],
+          ),
+        ],
         if (!isDone && !isFailed)
           Row(
             children: [

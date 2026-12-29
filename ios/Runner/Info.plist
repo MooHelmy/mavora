@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>يحتاج Mavora إلى الكاميرا لالتقاط صورة الملف الشخصي.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>يحتاج Mavora إلى مكتبة الصور لاختيار صورة الملف الشخصي.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>يحتاج Mavora إلى الميكروفون عند تسجيل الفيديو بالكاميرا.</string>
 </dict>
 </plist>

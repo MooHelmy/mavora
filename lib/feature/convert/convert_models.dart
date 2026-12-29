@@ -24,6 +24,20 @@ class PickedMedia {
   }
 
   String get sizeText => '${sizeMb.toStringAsFixed(1)} MB';
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'sizeMb': sizeMb,
+        'isVideo': isVideo,
+        'path': path,
+      };
+
+  factory PickedMedia.fromJson(Map<String, dynamic> j) => PickedMedia(
+        name: j['name'] as String? ?? 'media.mp4',
+        sizeMb: (j['sizeMb'] as num?)?.toDouble() ?? 10.0,
+        isVideo: j['isVideo'] as bool? ?? true,
+        path: j['path'] as String?,
+      );
 }
 
 /// Output formats shown on the "صيغة الإخراج" screen.
@@ -108,6 +122,7 @@ class ConversionJob {
     this.progress = 0,
     this.status = ConversionStatus.running,
     this.saved = false,
+    this.outputPath,
   });
 
   final String id;
@@ -116,12 +131,13 @@ class ConversionJob {
   final String outputName;
 
   /// Estimated (and, once finished, final) size of the output.
-  final double sizeMb;
+  double sizeMb;
   final DateTime createdAt;
 
   double progress;
   ConversionStatus status;
   bool saved;
+  String? outputPath;
 
   String get sizeText => '${sizeMb.toStringAsFixed(1)} MB';
 
@@ -132,6 +148,40 @@ class ConversionJob {
     if (progress < 0.92) return 1;
     return 2;
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'source': source.toJson(),
+        'format': format.name,
+        'outputName': outputName,
+        'sizeMb': sizeMb,
+        'createdAt': createdAt.toIso8601String(),
+        'progress': progress,
+        'status': status.name,
+        'saved': saved,
+        'outputPath': outputPath,
+      };
+
+  factory ConversionJob.fromJson(Map<String, dynamic> j) => ConversionJob(
+        id: j['id'] as String? ?? 'cv-0',
+        source: j['source'] is Map<String, dynamic>
+            ? PickedMedia.fromJson(j['source'] as Map<String, dynamic>)
+            : const PickedMedia(name: 'media.mp4', sizeMb: 10.0, isVideo: true),
+        format: OutputFormat.values.firstWhere(
+          (f) => f.name == j['format'],
+          orElse: () => OutputFormat.mp4,
+        ),
+        outputName: j['outputName'] as String? ?? 'output.mp4',
+        sizeMb: (j['sizeMb'] as num?)?.toDouble() ?? 5.0,
+        createdAt: DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
+        progress: (j['progress'] as num?)?.toDouble() ?? 1.0,
+        status: ConversionStatus.values.firstWhere(
+          (s) => s.name == j['status'],
+          orElse: () => ConversionStatus.completed,
+        ),
+        saved: j['saved'] as bool? ?? false,
+        outputPath: j['outputPath'] as String?,
+      );
 }
 
 /// Rough output size, just to show a believable number.
